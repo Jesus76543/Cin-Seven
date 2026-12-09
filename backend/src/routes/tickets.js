@@ -2,7 +2,7 @@ import { Router } from 'express';
 import nodemailer from 'nodemailer';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/requireAuth.js';
-import { query } from '../db/pool.js';
+import { query, withTransaction } from '../db/pool.js';
 
 const router = Router();
 const ticketSchema = z.object({
@@ -20,8 +20,175 @@ const ticketSchema = z.object({
   payment: z.object({ reference: z.string().regex(/^C7PAY[A-Z0-9]+$/) }),
 });
 
+const createTicketSchema = z.object({
+  code: z.string().regex(/^CS[A-Z0-9]+$/),
+  eventKey: z.string().trim().min(1).max(200),
+  movieId: z.number().int().nonnegative(),
+  title: z.string().trim().min(1).max(200),
+  poster: z.string().max(300).nullable().optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  venue: z.string().trim().min(1).max(120),
+  venueShort: z.string().trim().max(60).optional(),
+  venueAddress: z.string().trim().max(200).optional(),
+  hall: z.string().trim().min(1).max(100),
+  format: z.string().trim().max(120).optional(),
+  seats: z
+    .array(z.string().regex(/^[A-Z]\d{1,2}$/))
+    .min(1)
+    .max(6)
+    .refine(arr => new Set(arr).size === arr.length, {
+      message: 'No puedes repetir asientos en la misma compra.',
+    }),
+  price: z.number().int().nonnegative().max(100000),
+  total: z.number().int().nonnegative().max(100000),
+  payment: z.object({
+    method: z.string().trim().min(1).max(60).optional(),
+    status: z.string().trim().min(1).max(40).optional(),
+    reference: z.string().regex(/^C7PAY[A-Z0-9]+$/),
+  }),
+});
+
+const occupiedQuerySchema = z.object({
+  eventKey: z.string().trim().min(1).max(200),
+});
+
+function mapTicketRow(row) {
+  return {
+    code: row.code,
+    eventKey: row.event_key,
+    movieId: row.movie_id,
+    title: row.title,
+    poster: row.poster,
+    date: row.screening_date,
+    time: row.screening_time,
+    venue: row.venue,
+    venueShort: row.venue_short,
+    venueAddress: row.venue_address,
+    hall: row.hall,
+    format: row.format,
+    seats: row.seats || [],
+    price: row.price,
+    total: row.total,
+    demo: true,
+    customerEmail: row.customer_email,
+    payment: {
+      method: row.payment_method,
+      status: row.payment_status,
+      reference: row.payment_reference,
+    },
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    emailStatus: 'sent',
+  };
+}
+
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const asyncRoute = handler => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
+
+router.get('/occupied', asyncRoute(async (req, res) => {
+  const { eventKey } = occupiedQuerySchema.parse(req.query);
+  const { rows } = await query(
+    'SELECT seat_id FROM ticket_seats WHERE event_key = $1 ORDER BY seat_id',
+    [eventKey],
+  );
+  res.json({
+    eventKey,
+    occupiedSeats: rows.map(row => row.seat_id),
+  });
+}));
+
+router.get('/mine', requireAuth, asyncRoute(async (req, res) => {
+  const { rows } = await query(
+    'SELECT * FROM tickets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
+    [req.user.id],
+  );
+  res.json({ tickets: rows.map(mapTicketRow) });
+}));
+
+router.post('/', requireAuth, asyncRoute(async (req, res) => {
+  const ticket = createTicketSchema.parse(req.body);
+  const { rows: [account] } = await query('SELECT email FROM users WHERE id = $1', [req.user.id]);
+  if (!account?.email) {
+    return res.status(404).json({ message: 'No se encontró tu cuenta de usuario.' });
+  }
+
+  const venueShort = (ticket.venueShort || ticket.venue.replace('CIN SEVEN · ', '')).trim() || 'CIN SEVEN';
+
+  try {
+    const inserted = await withTransaction(async client => {
+      const conflict = await client.query(
+        'SELECT seat_id FROM ticket_seats WHERE event_key = $1 AND seat_id = ANY($2::text[]) FOR UPDATE',
+        [ticket.eventKey, ticket.seats],
+      );
+      if (conflict.rows.length > 0) {
+        const err = new Error('Asientos ocupados');
+        err.isSeatConflict = true;
+        throw err;
+      }
+
+      const { rows: [row] } = await client.query(
+        `INSERT INTO tickets (
+          user_id, code, event_key, movie_id, title, poster,
+          screening_date, screening_time, venue, venue_short, venue_address,
+          hall, format, seats, price, total, customer_email,
+          payment_method, payment_status, payment_reference
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6,
+          $7, $8, $9, $10, $11,
+          $12, $13, $14, $15, $16, $17,
+          $18, $19, $20
+        ) RETURNING *`,
+        [
+          req.user.id,
+          ticket.code,
+          ticket.eventKey,
+          ticket.movieId,
+          ticket.title,
+          ticket.poster ?? null,
+          ticket.date,
+          ticket.time,
+          ticket.venue,
+          venueShort,
+          ticket.venueAddress ?? '',
+          ticket.hall,
+          ticket.format ?? '',
+          ticket.seats,
+          ticket.price,
+          ticket.total,
+          account.email,
+          ticket.payment.method ?? 'Tarjeta de prueba',
+          ticket.payment.status ?? 'APROBADO',
+          ticket.payment.reference,
+        ],
+      );
+
+      await client.query(
+        'INSERT INTO ticket_seats (event_key, seat_id, ticket_id) SELECT $1, unnest($2::text[]), $3',
+        [ticket.eventKey, ticket.seats, row.id],
+      );
+
+      return row;
+    });
+
+    return res.status(201).json({ ticket: mapTicketRow(inserted) });
+  } catch (err) {
+    if (err.isSeatConflict || (err.code === '23505' && err.constraint !== 'tickets_code_key')) {
+      const { rows } = await query(
+        'SELECT seat_id FROM ticket_seats WHERE event_key = $1 ORDER BY seat_id',
+        [ticket.eventKey],
+      );
+      return res.status(409).json({
+        message: 'Uno o más asientos ya fueron ocupados. Actualizamos la sala para que elijas otros.',
+        code: 'SEATS_TAKEN',
+        occupiedSeats: rows.map(row => row.seat_id),
+      });
+    }
+    if (err.code === '23505' && err.constraint === 'tickets_code_key') {
+      return res.status(409).json({ message: 'Este boleto ya fue registrado.' });
+    }
+    throw err;
+  }
+}));
 
 router.post('/email', requireAuth, asyncRoute(async (req, res) => {
   const ticket = ticketSchema.parse(req.body);

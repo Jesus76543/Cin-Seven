@@ -7,13 +7,46 @@ import authRouter from './routes/auth.js';
 import moviesRouter from './routes/movies.js';
 import playbackRouter from './routes/playback.js';
 import ticketsRouter from './routes/tickets.js';
+import { clientGuard } from './middleware/clientGuard.js';
 import { query } from './db/pool.js';
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(helmet());
-app.use(cors({ origin: process.env.CLIENT_ORIGIN?.split(',') || 'http://localhost:5173' }));
+
+const configuredOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+
+const LAN_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})(:\d+)?$/;
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Apps móviles nativas no envían header Origin; siguen protegidas por clientGuard (HMAC).
+      if (!origin) return callback(null, true);
+      if (configuredOrigins.includes('*') || configuredOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      if (process.env.ALLOW_LAN_ORIGINS !== 'false' && LAN_ORIGIN_REGEX.test(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-CinSeven-Client',
+      'X-CinSeven-Timestamp',
+      'X-CinSeven-Signature',
+    ],
+  }),
+);
 app.use(express.json({ limit: '20kb' }));
-app.use('/api', rateLimit({ windowMs: 60_000, limit: 100, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }));
+app.use('/api', clientGuard);
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false }));
 app.get('/api/health', async (_req, res) => {
   try {
@@ -27,6 +60,9 @@ app.use('/api/auth', authRouter);
 app.use('/api/playback', playbackRouter);
 app.use('/api/tickets', ticketsRouter);
 app.use('/api', moviesRouter);
+app.use((_req, res) => {
+  res.status(403).json({ message: 'Acceso denegado.' });
+});
 app.use((err, _req, res, _next) => {
   if (err.code === 'ECONNREFUSED' || err.code === 'ETIMEDOUT') return res.status(503).json({ message: 'No se pudo conectar con PostgreSQL. Inicia la base local e inténtalo de nuevo.' });
   if (err.code === '23505') return res.status(409).json({ message: 'Ese correo ya tiene una cuenta.' });

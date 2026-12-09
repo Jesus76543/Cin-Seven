@@ -3,7 +3,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { Link, Route, Routes } from 'react-router-dom';
 import './tickets.css';
 import { Armchair, ArrowDown, ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, Heart, Info, MapPin, Minus, MonitorPlay, Moon, Play, Plus, Search, ShoppingBag, Sun, Ticket, X } from 'lucide-react';
-import { authRequest, emailTicket, getMovies, getSessionToken, imageUrl, setSessionToken } from './services/api.js';
+import { authRequest, createTicket, emailTicket, getMovies, getMyTickets, getOccupiedSeats, getSessionToken, imageUrl, setSessionToken } from './services/api.js';
 
 const CinemaRoom3D = lazy(() => import('./CinemaRoom3D.jsx'));
 
@@ -349,8 +349,23 @@ function TicketBookingDialog({ movie, presale, existingTickets, customerEmail, c
   const [seatZone, setSeatZone] = useState('all');
   const [ticket, setTicket] = useState(null);
   const [paymentStep, setPaymentStep] = useState(false);
+  const [occupiedSeats, setOccupiedSeats] = useState([]);
+  const [seatError, setSeatError] = useState('');
   const eventKey = `${movie.id}-${venueId}-${room.id}-${date}-${time}`;
-  const taken = existingTickets.filter(item => item.eventKey === eventKey).flatMap(item => item.seats);
+  const localTaken = existingTickets.filter(item => item.eventKey === eventKey).flatMap(item => item.seats);
+  const taken = Array.from(new Set([...occupiedSeats, ...localTaken]));
+  useEffect(() => {
+    let active = true;
+    setSeatError('');
+    getOccupiedSeats(eventKey)
+      .then(list => {
+        if (!active) return;
+        setOccupiedSeats(list);
+        setSelectedSeats(current => current.filter(seat => !list.includes(seat)));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [eventKey]);
   const firstZoneEnd = Math.ceil(room.rows.length / 3);
   const secondZoneEnd = Math.ceil(room.rows.length * 2 / 3);
   const seatZones = [
@@ -374,22 +389,34 @@ function TicketBookingDialog({ movie, presale, existingTickets, customerEmail, c
 
   async function createDemoTickets() {
     if (!selectedSeats.length) return;
+    setSeatError('');
     const code = 'CS' + Date.now().toString(36).toUpperCase();
     const payment = { method: 'Tarjeta de prueba', status: 'APROBADO', reference: 'C7PAY' + Date.now().toString(36).toUpperCase() };
     const newTicket = { code, eventKey, movieId: movie.id, title: movie.title, poster: movie.poster_path, date, time, venue: venue.name, venueShort: venue.name.replace('CIN SEVEN · ', ''), venueAddress: venue.address, hall: room.name, format: room.format, seats: selectedSeats, price: room.price, total: totalPrice, demo: true, customerEmail, payment, createdAt: new Date().toISOString() };
-    const sendingTicket = { ...newTicket, emailStatus: 'sending' };
-    onPurchased(sendingTicket);
-    setTicket(sendingTicket);
-    setPaymentStep(false);
     try {
-      await emailTicket(newTicket);
-      const sentTicket = { ...newTicket, emailStatus: 'sent' };
-      onPurchased(sentTicket);
-      setTicket(sentTicket);
+      const savedTicket = await createTicket(newTicket);
+      setOccupiedSeats(current => Array.from(new Set([...current, ...savedTicket.seats])));
+      const sendingTicket = { ...savedTicket, emailStatus: 'sending' };
+      onPurchased(sendingTicket);
+      setTicket(sendingTicket);
+      setPaymentStep(false);
+      try {
+        await emailTicket(savedTicket);
+        const sentTicket = { ...savedTicket, emailStatus: 'sent' };
+        onPurchased(sentTicket);
+        setTicket(sentTicket);
+      } catch (error) {
+        const failedTicket = { ...savedTicket, emailStatus: 'failed', emailError: error.message };
+        onPurchased(failedTicket);
+        setTicket(failedTicket);
+      }
     } catch (error) {
-      const failedTicket = { ...newTicket, emailStatus: 'failed', emailError: error.message };
-      onPurchased(failedTicket);
-      setTicket(failedTicket);
+      setPaymentStep(false);
+      if (error.status === 409 && Array.isArray(error.occupiedSeats)) {
+        setOccupiedSeats(error.occupiedSeats);
+        setSelectedSeats(current => current.filter(seat => !error.occupiedSeats.includes(seat)));
+      }
+      setSeatError(error.message || 'No se pudo completar la compra.');
     }
   }
 
@@ -417,7 +444,7 @@ function TicketBookingDialog({ movie, presale, existingTickets, customerEmail, c
       <div className="booking-step"><label className="booking-label"><CalendarDays size={16}/> {presale ? 'Fecha de estreno' : 'Día de función'}</label><div className="booking-options">{dates.map(value => <button key={value} className={date === value ? 'booking-option selected' : 'booking-option'} onClick={() => { setDate(value); setSelectedSeats([]); }}><strong>{formatScreeningDate(value)}</strong>{presale && value === startDate && <small>ESTRENO</small>}</button>)}</div></div>
       <div className="booking-step"><label className="booking-label"><Clock3 size={16}/> Funciones <span>{room.name} · {room.format.split(' · ')[0]}</span></label><div className="booking-options time-options">{room.times.map(value => <button key={value} className={time === value ? 'booking-option selected' : 'booking-option'} onClick={() => { setTime(value); setSelectedSeats([]); }}>{value}<small>DISPONIBLE</small></button>)}</div></div>
       <div className="booking-step seat-selection-step"><div className="seat-selection-heading"><label className="booking-label"><Armchair size={16}/> Explora la sala y elige tus asientos</label><span>Máximo 6 · Arrastra para girar, rueda para acercarte y toca una butaca. Pulsa Preferente F–G para centrar las últimas filas.</span></div><div className="cinema-zone-controls" role="group" aria-label="Acercamiento de la sala"><button aria-pressed={seatZone === 'all'} className={seatZone === 'all' ? 'active' : ''} onClick={() => setSeatZone('all')}>Sala completa</button>{seatZones.map(zone => <button key={zone.id} aria-pressed={seatZone === zone.id} className={seatZone === zone.id ? 'active' : ''} onClick={() => setSeatZone(zone.id)}>{zone.label}<small>{zone.rows[0]}–{zone.rows[zone.rows.length - 1]}</small></button>)}</div><Suspense fallback={<div className="cinema-3d-loading">Preparando la sala inmersiva…</div>}><CinemaRoom3D room={room} backdrop={movie.backdrop_path} poster={movie.poster_path} seatZone={activeSeatZone} selectedSeats={selectedSeats} taken={taken} onToggleSeat={toggleSeat} normalPrice={room.price} premiumSurcharge={room.premiumSurcharge}/></Suspense><details className="cinema-accessible-seat-list"><summary>Elegir asiento desde una lista</summary><div>{room.rows.flatMap(row => Array.from({ length: room.seatsPerRow }, (_, index) => { const id = `${row}${index + 1}`; const disabled = taken.includes(id) || (seatZone !== 'all' && !activeSeatZone.rows.includes(row)); return <button key={id} type="button" disabled={disabled} aria-pressed={selectedSeats.includes(id)} className={selectedSeats.includes(id) ? 'selected' : ''} onClick={() => toggleSeat(id)}>{id}</button>; }))}</div></details><div className="seat-legend"><span><i/>Disponible</span><span><i className="chosen"/>Tu selección</span><span><i className="taken"/>Ocupado</span><span><i className="premium"/>Preferente · +${room.premiumSurcharge}</span></div></div>
-      <div className="booking-checkout-dock"><div className="booking-summary"><div><small>{movie.title} · {formatScreeningDate(date)} · {time}</small><strong>{selectedSeats.length} {selectedSeats.length === 1 ? 'asiento' : 'asientos'}</strong><span>{venue.name} · {room.name} · {selectedSeats.length ? selectedSeats.join(', ') : 'Elige asientos'}</span></div><strong>${totalPrice} MXN</strong></div>
+      <div className="booking-checkout-dock">{seatError && <p className="auth-error" role="alert" style={{ marginBottom: '8px' }}>{seatError}</p>}<div className="booking-summary"><div><small>{movie.title} · {formatScreeningDate(date)} · {time}</small><strong>{selectedSeats.length} {selectedSeats.length === 1 ? 'asiento' : 'asientos'}</strong><span>{venue.name} · {room.name} · {selectedSeats.length ? selectedSeats.join(', ') : 'Elige asientos'}</span></div><strong>${totalPrice} MXN</strong></div>
         <button className="button button-primary booking-submit" disabled={!selectedSeats.length} onClick={() => setPaymentStep(true)}>Continuar al pago · {'$' + totalPrice} MXN</button>
         <p className="demo-payment-note">Pago de prueba: no se procesa ningún cargo real.</p></div>
     </>}
@@ -462,6 +489,18 @@ function TicketOffice({ onBack, user, onRequireLogin }) {
   const [activeConcessionCategory, setActiveConcessionCategory] = useState('Todo');
   const [featuredConcessionId, setFeaturedConcessionId] = useState(concessionProducts[0].id);
   useEffect(() => { if (user && pendingMovie) { setSelectedMovie(pendingMovie); setPendingMovie(null); } }, [user, pendingMovie]);
+  useEffect(() => {
+    if (!user?.email) return;
+    let active = true;
+    getMyTickets()
+      .then(serverTickets => {
+        if (!active) return;
+        localStorage.setItem(TICKET_STORAGE_KEY, JSON.stringify(serverTickets));
+        setTickets(serverTickets);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user?.email]);
   useEffect(() => {
     let active = true;
     Promise.all([getMovies('/movie/now_playing'), getMovies('/movie/upcoming')])
