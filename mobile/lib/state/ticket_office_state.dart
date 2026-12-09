@@ -3,6 +3,7 @@ import '../core/network/api_client.dart';
 import '../core/storage/local_storage.dart';
 import '../models/cinema.dart';
 import '../models/media_item.dart';
+import '../services/home_widget_service.dart';
 import '../services/movies_service.dart';
 import '../services/tickets_service.dart';
 
@@ -98,10 +99,23 @@ class TicketOfficeState extends ChangeNotifier {
 
   ConcessionOrder? get lastConcessionOrder => _lastConcessionOrder;
 
+  Future<void> _syncHomeWidget() async {
+    final presales = presaleMovies;
+    final featured = presales.isNotEmpty
+        ? presales.first
+        : (_nowPlaying.isNotEmpty ? _nowPlaying.first : null);
+    await HomeWidgetService.syncWidget(
+      tickets: _tickets,
+      featuredMovie: featured,
+      isPresale: presales.isNotEmpty,
+    );
+  }
+
   Future<void> loadLocalTickets() async {
     final rawList = await storage.getDemoTickets();
     _tickets = rawList.map(DigitalTicket.fromJson).toList();
     notifyListeners();
+    _syncHomeWidget();
   }
 
   Future<void> syncMyTickets({bool silent = false}) async {
@@ -122,6 +136,7 @@ class TicketOfficeState extends ChangeNotifier {
         return t;
       }).toList();
       await storage.saveDemoTickets(_tickets.map((t) => t.toJson()).toList());
+      _syncHomeWidget();
     } catch (_) {
       // Mantiene los boletos cacheados localmente si no hay conexión.
     } finally {
@@ -183,6 +198,7 @@ class TicketOfficeState extends ChangeNotifier {
       _nowPlaying = results[0];
       _upcoming = results[1];
       _loadedOnce = true;
+      _syncHomeWidget();
     } catch (err) {
       _error = err.toString();
     } finally {
@@ -198,6 +214,7 @@ class TicketOfficeState extends ChangeNotifier {
     ];
     notifyListeners();
     await storage.saveDemoTickets(_tickets.map((t) => t.toJson()).toList());
+    _syncHomeWidget();
   }
 
   Future<DigitalTicket> sendTicketEmail(DigitalTicket ticket) async {

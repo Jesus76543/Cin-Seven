@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/motion/cinema_motion.dart';
 import '../../core/theme/app_theme.dart';
+import '../../services/home_widget_service.dart';
 import '../../state/app_state.dart';
 import '../../state/ticket_office_state.dart';
 import '../../widgets/cin_seven_logo.dart';
@@ -37,10 +38,25 @@ class _HomeShellState extends State<HomeShell>
       duration: CinemaMotion.fast,
       value: 1.0,
     );
+    HomeWidgetService.setOpenTabHandler(_handleWidgetTab);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final initialTab = await HomeWidgetService.consumeInitialTab();
+      if (mounted && initialTab != null) _handleWidgetTab(initialTab);
+    });
+  }
+
+  void _handleWidgetTab(String tab) {
+    if (!mounted) return;
+    if (tab == 'taquilla') {
+      _selectTab(1);
+    } else if (tab == 'my_cinema') {
+      _selectTab(3);
+    }
   }
 
   @override
   void dispose() {
+    HomeWidgetService.setOpenTabHandler(null);
     _tabFadeController.dispose();
     super.dispose();
   }

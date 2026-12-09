@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">CIN SEVEN · Boletos y Estrenos</string>
+    <string name="widget_description">Muestra tus boletos de hoy con acceso rápido al código QR, o el próximo estreno si no tienes función hoy.</string>
+</resources>

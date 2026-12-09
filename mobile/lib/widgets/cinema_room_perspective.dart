@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
@@ -8,6 +9,7 @@ import '../core/config/app_config.dart';
 import '../core/motion/cinema_motion.dart';
 import '../core/theme/app_theme.dart';
 import '../models/cinema.dart';
+import '../services/gyroscope_service.dart';
 
 enum CameraPreset { overview, screen, aisle, seats, pov }
 
@@ -69,6 +71,8 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
 
   CameraPreset _camera = CameraPreset.overview;
   bool _hapticEnabled = true;
+  bool _gyroEnabled = false;
+  StreamSubscription<GyroSample>? _gyroSub;
   bool _tourActive = false;
   double _tourStartSec = 0.0;
   String _tourCaption = '';
@@ -159,6 +163,8 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
 
   @override
   void dispose() {
+    _gyroSub?.cancel();
+    _gyroSub = null;
     _ticker.dispose();
     if (_imageStream != null && _imageListener != null) {
       _imageStream!.removeListener(_imageListener!);
@@ -239,6 +245,7 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
   }
 
   void _startTour() {
+    _disableGyroscope();
     _isPov = false;
     _camera = CameraPreset.overview;
     _tourStartSec = _elapsed;
@@ -254,6 +261,66 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
     if (!_tourActive) return;
     _tourActive = false;
     _tourCaption = '';
+  }
+
+  void _toggleGyroscope() {
+    if (_gyroEnabled) {
+      _disableGyroscope();
+      if (_hapticEnabled) HapticFeedback.selectionClick();
+      setState(() {});
+      return;
+    }
+    _enableGyroscope();
+  }
+
+  void _enableGyroscope() {
+    if (!GyroscopeService.isSupported) return;
+    _stopTour();
+    if (!_ticker.isActive && !MediaQuery.disableAnimationsOf(context)) {
+      _ticker.start();
+    }
+    _gyroSub?.cancel();
+    _gyroSub = GyroscopeService.stream.listen(
+      _onGyroSample,
+      onError: (_) {
+        if (!mounted) return;
+        _disableGyroscope();
+        setState(() {});
+      },
+      onDone: () {
+        if (!mounted) return;
+        _disableGyroscope();
+        setState(() {});
+      },
+    );
+    _gyroEnabled = true;
+    if (_hapticEnabled) HapticFeedback.mediumImpact();
+    setState(() {});
+  }
+
+  void _disableGyroscope() {
+    _gyroSub?.cancel();
+    _gyroSub = null;
+    _gyroEnabled = false;
+  }
+
+  void _onGyroSample(GyroSample sample) {
+    if (!mounted || !_gyroEnabled) return;
+    const deadzone = 0.018;
+    final gx = sample.x.abs() < deadzone ? 0.0 : sample.x;
+    final gy = sample.y.abs() < deadzone ? 0.0 : sample.y;
+    if (gx == 0.0 && gy == 0.0) return;
+
+    if (_isPov) {
+      _povYawOffset = (_povYawOffset - gy * 0.032).clamp(-0.75, 0.75);
+      _povPitchOffset = (_povPitchOffset + gx * 0.028).clamp(-0.45, 0.45);
+      if (widget.selectedSeats.isNotEmpty) {
+        _updatePovForSeat(widget.selectedSeats.last);
+      }
+    } else {
+      _targetTheta = (_targetTheta - gy * 0.030).clamp(-0.62, 0.62);
+      _targetPhi = (_targetPhi - gx * 0.024).clamp(0.76, 1.48);
+    }
   }
 
   void _focusZone(SeatZone zone) {
@@ -391,17 +458,20 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
 
     setState(() {
       if (_isPov) {
-        _povYawOffset = (_povYawOffset - delta.dx * 0.004).clamp(-0.75, 0.75);
-        _povPitchOffset =
-            (_povPitchOffset + delta.dy * 0.004).clamp(-0.45, 0.45);
-        if (widget.selectedSeats.isNotEmpty) {
-          _updatePovForSeat(widget.selectedSeats.last);
+        if (!_gyroEnabled) {
+          _povYawOffset =
+              (_povYawOffset - delta.dx * 0.004).clamp(-0.75, 0.75);
+          _povPitchOffset =
+              (_povPitchOffset + delta.dy * 0.004).clamp(-0.45, 0.45);
+          if (widget.selectedSeats.isNotEmpty) {
+            _updatePovForSeat(widget.selectedSeats.last);
+          }
         }
       } else {
         if (details.pointerCount >= 2 && (details.scale - 1.0).abs() > 0.01) {
           _targetRadius =
               (_gestureStartRadius / details.scale).clamp(3.6, 14.8);
-        } else {
+        } else if (!_gyroEnabled) {
           _targetTheta = (_targetTheta - delta.dx * 0.0065).clamp(-0.62, 0.62);
           _targetPhi = (_targetPhi - delta.dy * 0.0050).clamp(0.76, 1.48);
         }
@@ -437,6 +507,11 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
   }
 
   Future<void> _openFullscreenPreview() async {
+    final wasGyroEnabled = _gyroEnabled;
+    if (wasGyroEnabled) {
+      _disableGyroscope();
+      setState(() {});
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
@@ -451,6 +526,9 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
         ),
       ),
     );
+    if (mounted && wasGyroEnabled) {
+      _enableGyroscope();
+    }
   }
 
   String _seatQualityLabel(String seatId) {
@@ -562,6 +640,36 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (GyroscopeService.isSupported) ...[
+                      _HudButton(
+                        active: _gyroEnabled,
+                        onTap: _toggleGyroscope,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _gyroEnabled
+                                  ? Icons.screen_rotation_rounded
+                                  : Icons.touch_app_rounded,
+                              size: 13,
+                              color: _gyroEnabled
+                                  ? const Color(0xFFFF8893)
+                                  : Colors.white,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _gyroEnabled ? 'Giro' : 'Táctil',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     _HudButton(
                       active: _tourActive,
                       onTap: () => _tourActive
@@ -843,7 +951,13 @@ class _CinemaRoomPerspectiveState extends State<CinemaRoomPerspective>
                         ),
                       ),
                       child: Text(
-                        _isPov ? 'ARRASTRA PARA MIRAR' : 'GIRA 3D · PELLIZCA',
+                        _gyroEnabled
+                            ? (_isPov
+                                ? 'MUEVE EL TELÉFONO · POV'
+                                : 'MUEVE EL TELÉFONO · 3D')
+                            : (_isPov
+                                ? 'ARRASTRA PARA MIRAR'
+                                : 'GIRA 3D · PELLIZCA'),
                         style: const TextStyle(
                           color: Color(0xFFC5B9BE),
                           fontSize: 7.5,

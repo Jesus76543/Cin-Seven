@@ -1008,7 +1008,7 @@ class _TicketBookingScreenState extends State<TicketBookingScreen> {
             ),
           ],
           const SizedBox(height: 14),
-          TicketCarousel(tickets: [ticket]),
+          TicketCarousel(tickets: [ticket], darkStage: isDark),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
