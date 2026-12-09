@@ -11,6 +11,7 @@ import '../about/about_screen.dart';
 import '../auth/auth_sheet.dart';
 import '../catalog/catalog_screen.dart';
 import '../favorites/my_list_screen.dart';
+import '../notifications/notifications_sheet.dart';
 import '../search/search_screen.dart';
 import '../tickets/ticket_office_screen.dart';
 
@@ -120,7 +121,13 @@ class _HomeShellState extends State<HomeShell>
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
+              IconButton(
+                onPressed: () => showNotificationsSheet(context),
+                icon: const Icon(Icons.notifications_none_rounded, size: 21),
+                tooltip: 'Notificaciones',
+              ),
+              const SizedBox(width: 4),
               Padding(
                 padding: const EdgeInsets.only(right: 14),
                 child: CinemaPressable(

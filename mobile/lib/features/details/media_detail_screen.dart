@@ -5,6 +5,7 @@ import '../../core/config/app_config.dart';
 import '../../core/motion/cinema_motion.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/media_item.dart';
+import '../../services/cinema_features_service.dart';
 import '../../services/playback_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/cin_seven_logo.dart';
@@ -592,6 +593,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                           ),
                         ),
                       ],
+                      const SizedBox(height: 24),
+                      _MovieReviewsSection(movieId: film.id, accent: accent),
                       if (isTv) ...[
                         const SizedBox(height: 26),
                         Row(
@@ -850,6 +853,175 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           ],
         ),
       ),
+    );
+  }
+}
+
+class _MovieReviewsSection extends StatefulWidget {
+  final int movieId;
+  final Color accent;
+
+  const _MovieReviewsSection({required this.movieId, required this.accent});
+
+  @override
+  State<_MovieReviewsSection> createState() => _MovieReviewsSectionState();
+}
+
+class _MovieReviewsSectionState extends State<_MovieReviewsSection> {
+  final _commentCtrl = TextEditingController();
+  int _rating = 5;
+  List<MovieReviewItem> _reviews = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _commentCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final service = CinemaFeaturesService(context.read<AppState>().apiClient);
+    try {
+      final list = await service.fetchReviews(widget.movieId);
+      if (mounted) setState(() => _reviews = list);
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    final text = _commentCtrl.text.trim();
+    if (text.length < 3) return;
+    final service = CinemaFeaturesService(context.read<AppState>().apiClient);
+    try {
+      await service.createReview(
+        movieId: widget.movieId,
+        rating: _rating,
+        comment: text,
+      );
+      _commentCtrl.clear();
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loggedIn = context.watch<AppState>().authUser != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'RESEÑAS DE LA COMUNIDAD',
+          style: TextStyle(
+            color: widget.accent,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.5,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (loggedIn) ...[
+          Row(
+            children: [
+              for (int s = 1; s <= 5; s++)
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 28),
+                  icon: Icon(
+                    s <= _rating ? Icons.star_rounded : Icons.star_border_rounded,
+                    color: const Color(0xFFFFB74D),
+                    size: 20,
+                  ),
+                  onPressed: () => setState(() => _rating = s),
+                ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _commentCtrl,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: const InputDecoration(
+                    hintText: 'Escribe tu reseña…',
+                    hintStyle: TextStyle(color: Colors.white54),
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _submit,
+                style: FilledButton.styleFrom(backgroundColor: widget.accent),
+                child: const Text('Enviar'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (_loading)
+          const LinearProgressIndicator()
+        else if (_reviews.isEmpty)
+          const Text(
+            'Sé el primero en dejar una reseña.',
+            style: TextStyle(color: Colors.white60, fontSize: 12),
+          )
+        else
+          for (final r in _reviews)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        r.authorName,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '★ ${r.rating}/5',
+                        style: const TextStyle(
+                          color: Color(0xFFFFB74D),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    r.comment,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+      ],
     );
   }
 }

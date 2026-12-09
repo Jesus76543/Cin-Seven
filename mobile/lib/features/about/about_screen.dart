@@ -6,6 +6,7 @@ import '../../state/app_state.dart';
 import '../../state/ticket_office_state.dart';
 import '../../widgets/cin_seven_logo.dart';
 import '../../widgets/ticket_carousel.dart';
+import '../admin/admin_panel_screen.dart';
 import '../auth/auth_sheet.dart';
 import '../tickets/club_view.dart';
 
@@ -406,6 +407,14 @@ class _AboutScreenState extends State<AboutScreen> {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 14),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(
+            CinemaPageRoute(builder: (_) => const AdminPanelScreen()),
+          ),
+          icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+          label: const Text('Panel Administrativo'),
         ),
         const SizedBox(height: 20),
         Row(

@@ -1,26 +1,50 @@
 {
-  "name": "streaming-platform-backend",
-  "private": true,
+  "name": "cinseven-adonis-backend",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/server.js",
-    "start": "node src/server.js",
-    "db:start": "node src/db/local.js start",
-    "db:stop": "node src/db/local.js stop",
-    "db:migrate": "node src/db/migrate.js"
+    "dev": "node ace serve --watch",
+    "build": "node ace build",
+    "start": "node bin/server.js",
+    "test": "node ace test",
+    "db:migrate": "node ace migration:run",
+    "db:seed": "node ace db:seed"
+  },
+  "imports": {
+    "#controllers/*": "./app/controllers/*.js",
+    "#exceptions/*": "./app/exceptions/*.js",
+    "#models/*": "./app/models/*.js",
+    "#middleware/*": "./app/middleware/*.js",
+    "#services/*": "./app/services/*.js",
+    "#validators/*": "./app/validators/*.js",
+    "#start/*": "./start/*.js",
+    "#config/*": "./config/*.js"
   },
   "dependencies": {
+    "@adonisjs/core": "^6.16.0",
+    "@adonisjs/cors": "^2.2.1",
+    "@adonisjs/lucid": "^21.4.0",
+    "@types/luxon": "^3.7.6",
+    "@vinejs/vine": "^3.0.1",
     "bcryptjs": "^2.4.3",
-    "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "express-rate-limit": "^7.5.0",
     "google-auth-library": "^11.3.4",
-    "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
+    "luxon": "^3.7.2",
+    "mysql2": "^3.12.0",
     "nodemailer": "^10.6.1",
-    "pg": "^8.13.1",
-    "zod": "^4.6.7"
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@adonisjs/assembler": "^7.8.0",
+    "@japa/assert": "^3.0.0",
+    "@japa/runner": "^3.1.2",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/jsonwebtoken": "^9.0.9",
+    "@types/node": "^22.10.0",
+    "@types/nodemailer": "^6.4.17",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.2"
   }
 }

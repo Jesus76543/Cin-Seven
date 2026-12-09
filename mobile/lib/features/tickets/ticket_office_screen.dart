@@ -10,6 +10,7 @@ import '../../state/app_state.dart';
 import '../../state/ticket_office_state.dart';
 import '../../widgets/cinema_skeletons.dart';
 import '../auth/auth_sheet.dart';
+import '../events/events_view.dart';
 import 'concessions_view.dart';
 import 'ticket_booking_screen.dart';
 
@@ -484,6 +485,10 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
             'No hay estrenos próximos disponibles para preventa.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
+        const SizedBox(height: 30),
+        const Divider(),
+        const SizedBox(height: 22),
+        const EventsView(),
       ],
     );
   }
