@@ -1,0 +1,11 @@
+.auth-modal{position:relative;width:min(430px,100%);padding:38px;background:#141416;border:1px solid var(--line);border-radius:6px;box-shadow:0 24px 90px rgba(0,0,0,.5)}
+.auth-modal h2{font:600 31px 'Space Grotesk',sans-serif;letter-spacing:-1.1px;margin:14px 0 7px}
+.auth-copy{color:var(--muted);font-size:13px;line-height:1.6;margin:0 0 23px}
+.auth-form{display:grid;gap:15px}
+.auth-form label{display:grid;gap:7px;color:#d1cfd1;font-size:11px;font-weight:600}
+.auth-form input{height:42px;padding:0 12px;color:#fff;background:#0d0d0f;border:1px solid rgba(255,255,255,.17);border-radius:3px;outline:none;font-size:13px}
+.auth-form input:focus{border-color:var(--accent)}
+.auth-submit{width:100%;justify-content:center;margin-top:3px}
+.auth-submit:disabled{opacity:.65;cursor:wait}
+.auth-switch{margin-top:18px;padding:0;border:0;background:none;color:var(--accent);font-size:12px;cursor:pointer}
+.auth-modal>.button{margin-top:10px}
