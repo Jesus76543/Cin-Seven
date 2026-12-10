@@ -55,18 +55,22 @@ export default class MoviesController {
 
   async discover({ params, request, response }: HttpContext) {
     const qs = request.qs()
+    const yearKey = params.mediaType === 'tv' ? 'first_air_date_year' : 'primary_release_year'
     const data = await fetchTmdb(`/discover/${params.mediaType}`, {
       with_genres: String(qs.with_genres || ''),
       page: String(qs.page || '1'),
+      [yearKey]: String(qs.year || ''),
     })
     return response.ok(data)
   }
 
   async search({ params, request, response }: HttpContext) {
     const qs = request.qs()
+    const yearKey = params.mediaType === 'tv' ? 'first_air_date_year' : 'year'
     const data = await fetchTmdb(`/search/${params.mediaType}`, {
       query: String(qs.query || ''),
       page: String(qs.page || '1'),
+      [yearKey]: String(qs.year || ''),
     })
     return response.ok(data)
   }
@@ -79,5 +83,11 @@ export default class MoviesController {
   async videos({ params, response }: HttpContext) {
     const data = await fetchTmdb(`/${params.mediaType}/${params.id}/videos`)
     return response.ok(data)
+  }
+
+  async season({ params, response }: HttpContext) {
+    const seasonNumber = Number(params.seasonNumber)
+    if (!Number.isInteger(seasonNumber) || seasonNumber < 0) return response.badRequest({ message: 'Número de temporada inválido.' })
+    return response.ok(await fetchTmdb(`/tv/${params.id}/season/${seasonNumber}`))
   }
 }

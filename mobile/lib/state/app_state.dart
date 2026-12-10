@@ -146,6 +146,26 @@ class AppState extends ChangeNotifier {
         _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
     await storage.setThemeLight(_themeMode == ThemeMode.light);
     notifyListeners();
+    final user = _authUser;
+    if (user != null) {
+      try {
+        _authUser = await authService.updateProfile(
+          user.displayName,
+          preferences: {'theme': isDark ? 'dark' : 'light'},
+        );
+        notifyListeners();
+      } catch (_) {
+        // El modo elegido sigue guardado localmente aunque la API esté desconectada.
+      }
+    }
+  }
+
+  Future<void> _applyUserPreferences() async {
+    final theme = _authUser?.profile?.preferences?['theme'];
+    if (theme == 'dark' || theme == 'light') {
+      _themeMode = theme == 'light' ? ThemeMode.light : ThemeMode.dark;
+      await storage.setThemeLight(theme == 'light');
+    }
   }
 
   Future<void> _hydrateSession() async {
@@ -153,6 +173,7 @@ class AppState extends ChangeNotifier {
     if (token == null || token.isEmpty) return;
     try {
       _authUser = await authService.getMe();
+      await _applyUserPreferences();
       await loadFavorites();
     } catch (_) {
       await authService.signOut();
@@ -301,6 +322,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> login(String email, String password) async {
     _authUser = await authService.login(email: email, password: password);
+    await _applyUserPreferences();
     await loadFavorites();
     notifyListeners();
   }
@@ -315,12 +337,14 @@ class AppState extends ChangeNotifier {
       password: password,
       displayName: displayName,
     );
+    await _applyUserPreferences();
     await loadFavorites();
     notifyListeners();
   }
 
   Future<void> loginWithGoogle(String idToken) async {
     _authUser = await authService.loginWithGoogle(idToken);
+    await _applyUserPreferences();
     await loadFavorites();
     notifyListeners();
   }
@@ -330,6 +354,11 @@ class AppState extends ChangeNotifier {
     _authUser = null;
     _favoriteMovies = [];
     _favoriteError = '';
+    notifyListeners();
+  }
+
+  Future<void> updateProfile(String displayName, {Map<String, dynamic>? preferences}) async {
+    _authUser = await authService.updateProfile(displayName, preferences: preferences);
     notifyListeners();
   }
 }

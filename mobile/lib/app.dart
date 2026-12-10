@@ -38,11 +38,12 @@ class _CinSevenAppState extends State<CinSevenApp> {
     final email = _appState.authUser?.email;
     if (email == null || email.isEmpty) {
       _lastSyncedEmail = null;
+      _ticketOfficeState.setActiveAccount(null);
       return;
     }
     if (email != _lastSyncedEmail) {
       _lastSyncedEmail = email;
-      _ticketOfficeState.syncMyTickets(silent: true);
+      _ticketOfficeState.setActiveAccount(email);
     }
   }
 
@@ -73,7 +74,6 @@ class _CinSevenAppState extends State<CinSevenApp> {
 
     _appState.addListener(_onAuthChanged);
     _appState.initialize(skipNetwork: widget.skipNetworkInit);
-    _ticketOfficeState.loadLocalTickets();
     if (!widget.skipNetworkInit) {
       _ticketOfficeState.loadBillboard();
     }

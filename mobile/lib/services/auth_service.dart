@@ -43,7 +43,7 @@ class AuthService {
   Future<AuthUser> loginWithGoogle(String idToken) async {
     final data = await _api.post(
       '/auth/google',
-      body: {'credential': idToken},
+      body: {'idToken': idToken},
     );
     final result = AuthResult.fromJson(Map<String, dynamic>.from(data as Map));
     await _storage.setSessionToken(result.token);
@@ -56,9 +56,28 @@ class AuthService {
     return AuthUser.fromJson(userMap);
   }
 
+  Future<AuthUser> updateProfile(String displayName, {Map<String, dynamic>? preferences}) async {
+    final data = await _api.put(
+      '/auth/profile',
+      body: {'displayName': displayName.trim(), if (preferences != null) 'preferences': preferences},
+    );
+    final profile = Map<String, dynamic>.from((data as Map)['profile'] as Map);
+    final current = await getMe();
+    return AuthUser(
+      id: current.id,
+      email: current.email,
+      role: current.role,
+      profile: UserProfile(
+        id: current.id,
+        displayName: (profile['displayName'] as String?) ?? displayName,
+        preferences: profile['preferences'] is Map ? Map<String, dynamic>.from(profile['preferences'] as Map) : null,
+      ),
+    );
+  }
+
   Future<List<MediaItem>> getFavorites() async {
     final data = await _api.get('/auth/favorites');
-    final raw = (data is Map ? data['results'] : null) as List? ?? const [];
+    final raw = (data is Map ? data['favorites'] : null) as List? ?? const [];
     return raw
         .whereType<Map>()
         .map((e) => MediaItem.fromJson(Map<String, dynamic>.from(e)))
@@ -70,7 +89,7 @@ class AuthService {
       '/auth/favorites',
       body: {
         'movieId': movie.id,
-        'movieTitle': movie.displayTitle,
+        'title': movie.displayTitle,
         'posterPath': movie.posterPath,
       },
     );
@@ -81,6 +100,12 @@ class AuthService {
   }
 
   Future<void> signOut() async {
-    await _storage.setSessionToken(null);
+    try {
+      await _api.post('/auth/logout');
+    } catch (_) {
+      // Always clear the local session, even when the API is offline.
+    } finally {
+      await _storage.setSessionToken(null);
+    }
   }
 }

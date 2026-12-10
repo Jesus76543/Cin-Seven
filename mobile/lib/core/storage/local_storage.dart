@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Persistencia local para token JWT, tema, boletos de prueba y URL de API.
+/// Persistencia local para token de sesión, tema, boletos de prueba y URL de API.
 class LocalStorage {
   static const _tokenKey = 'cin-seven-session';
   static const _themeKey = 'cin-seven-theme';
-  static const _ticketsKey = 'cin-seven-demo-tickets';
+  static const _ticketsKeyPrefix = 'cin-seven-demo-tickets-';
   static const _apiUrlKey = 'cin-seven-api-url';
 
   final FlutterSecureStorage _secureStorage;
@@ -70,9 +70,12 @@ class LocalStorage {
     }
   }
 
-  Future<List<Map<String, dynamic>>> getDemoTickets() async {
+  String _ticketCacheKey(String email) =>
+      '$_ticketsKeyPrefix${Uri.encodeComponent(email.trim().toLowerCase())}';
+
+  Future<List<Map<String, dynamic>>> getDemoTickets(String email) async {
     final prefs = await _getPrefs();
-    final raw = prefs.getString(_ticketsKey);
+    final raw = prefs.getString(_ticketCacheKey(email));
     if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
@@ -86,8 +89,8 @@ class LocalStorage {
     return [];
   }
 
-  Future<void> saveDemoTickets(List<Map<String, dynamic>> tickets) async {
+  Future<void> saveDemoTickets(String email, List<Map<String, dynamic>> tickets) async {
     final prefs = await _getPrefs();
-    await prefs.setString(_ticketsKey, jsonEncode(tickets));
+    await prefs.setString(_ticketCacheKey(email), jsonEncode(tickets));
   }
 }

@@ -22,8 +22,11 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final _controller = TextEditingController();
+  final _yearController = TextEditingController();
   late String _mediaType;
+  int? _selectedGenreId;
   List<MediaItem> _results = [];
+  List<Genre> _genres = [];
   bool _searching = false;
   String _error = '';
   Timer? _debounce;
@@ -32,19 +35,29 @@ class _SearchScreenState extends State<SearchScreen> {
   void initState() {
     super.initState();
     _mediaType = widget.initialMediaType;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadGenres());
+  }
+
+  Future<void> _loadGenres() async {
+    try {
+      final genres = await context.read<AppState>().moviesService.getGenres(_mediaType);
+      if (mounted) setState(() => _genres = genres);
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
+    _yearController.dispose();
     super.dispose();
   }
 
   void _onQueryChanged(String value) {
     _debounce?.cancel();
     final trimmed = value.trim();
-    if (trimmed.isEmpty) {
+    final year = _yearController.text.trim();
+    if (trimmed.isEmpty && year.isEmpty && _selectedGenreId == null) {
       setState(() {
         _results = [];
         _error = '';
@@ -58,13 +71,16 @@ class _SearchScreenState extends State<SearchScreen> {
     });
     _debounce = Timer(const Duration(milliseconds: 300), () async {
       try {
-        final items = await context.read<AppState>().moviesService.search(
-              trimmed,
-              mediaType: _mediaType,
-            );
+        final service = context.read<AppState>().moviesService;
+        final items = trimmed.isEmpty && year.isEmpty && _selectedGenreId != null
+            ? await service.discoverMoviesByGenre(_selectedGenreId!, mediaType: _mediaType)
+            : await service.search(trimmed, mediaType: _mediaType, year: year);
+        final filtered = _selectedGenreId == null
+            ? items
+            : items.where((item) => item.genreIds.contains(_selectedGenreId) || item.genres.any((g) => g.id == _selectedGenreId)).toList();
         if (!mounted) return;
         setState(() {
-          _results = items;
+          _results = filtered;
           _error = '';
           _searching = false;
         });
@@ -82,6 +98,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
     final query = _controller.text.trim();
+    final hasSearch = query.isNotEmpty || _yearController.text.trim().isNotEmpty || _selectedGenreId != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -121,12 +138,46 @@ class _SearchScreenState extends State<SearchScreen> {
                 final next = isTv ? 'tv' : 'movie';
                 if (_mediaType == next) return;
                 setState(() => _mediaType = next);
+                _selectedGenreId = null;
+                _loadGenres();
                 _onQueryChanged(_controller.text);
               },
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: DropdownButtonFormField<int?>(
+              value: _selectedGenreId,
+              decoration: const InputDecoration(labelText: 'Género', isDense: true, border: OutlineInputBorder()),
+              items: [
+                const DropdownMenuItem<int?>(value: null, child: Text('Todos los géneros')),
+                ..._genres.map((genre) => DropdownMenuItem<int?>(value: genre.id, child: Text(genre.name))),
+              ],
+              onChanged: (value) { setState(() => _selectedGenreId = value); _onQueryChanged(_controller.text); },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: SizedBox(
+              width: 150,
+              child: TextField(
+                controller: _yearController,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                onChanged: (_) => _onQueryChanged(_controller.text),
+                decoration: const InputDecoration(
+                  labelText: 'Año de estreno',
+                  hintText: 'Ej. 2024',
+                  counterText: '',
+                  prefixIcon: Icon(Icons.calendar_today_outlined, size: 17),
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+          ),
           Expanded(
-            child: query.isEmpty
+            child: !hasSearch
                 ? Center(
                     child: CinemaReveal(
                       child: Padding(

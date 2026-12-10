@@ -29,7 +29,11 @@ class MoviesService {
   }
 
   Future<List<Genre>> getMovieGenres() async {
-    final data = await _api.get('/genres/movie');
+    return getGenres('movie');
+  }
+
+  Future<List<Genre>> getGenres(String mediaType) async {
+    final data = await _api.get('/genres/${mediaType == 'tv' ? 'tv' : 'movie'}');
     final raw = (data is Map ? data['genres'] : null) as List? ?? const [];
     return raw
         .whereType<Map>()
@@ -37,10 +41,11 @@ class MoviesService {
         .toList();
   }
 
-  Future<List<MediaItem>> discoverMoviesByGenre(int genreId, {int page = 1}) {
+  Future<List<MediaItem>> discoverMoviesByGenre(int genreId, {int page = 1, String mediaType = 'movie'}) {
     return getList(
-      '/discover/movie',
+      '/discover/${mediaType == 'tv' ? 'tv' : 'movie'}',
       page: page,
+      mediaType: mediaType == 'tv' ? 'tv' : 'movie',
       params: {'with_genres': '$genreId'},
     );
   }
@@ -49,12 +54,23 @@ class MoviesService {
     String query, {
     String mediaType = 'movie',
     int page = 1,
+    String? year,
   }) {
+    final normalizedType = mediaType == 'tv' ? 'tv' : 'movie';
+    final normalizedYear = year?.trim() ?? '';
+    if (query.trim().isEmpty && normalizedYear.isNotEmpty) {
+      return getList(
+        '/discover/$normalizedType',
+        page: page,
+        mediaType: normalizedType,
+        params: {'year': normalizedYear},
+      );
+    }
     return getList(
-      '/search/${mediaType == 'tv' ? 'tv' : 'movie'}',
+      '/search/$normalizedType',
       page: page,
-      mediaType: mediaType,
-      params: {'query': query.trim()},
+      mediaType: normalizedType,
+      params: {'query': query.trim(), 'year': normalizedYear},
     );
   }
 

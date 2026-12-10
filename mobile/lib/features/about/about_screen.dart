@@ -38,6 +38,33 @@ class _AboutScreenState extends State<AboutScreen> {
   _MyCinemaTab _activeTab = _MyCinemaTab.tickets;
   int _activeTicketIndex = 0;
 
+  Future<void> _editDisplayName(AppState appState) async {
+    final controller = TextEditingController(text: appState.authUser?.displayName ?? '');
+    var notificationsEnabled = appState.authUser?.profile?.preferences?['notificationsEnabled'] != false;
+    final result = await showDialog<({String name, bool notifications})>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, refresh) => AlertDialog(
+          title: const Text('Editar perfil'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: controller, autofocus: true, maxLength: 40, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Nombre para mostrar')),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Recibir notificaciones'), value: notificationsEnabled, onChanged: (value) => refresh(() => notificationsEnabled = value)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, (name: controller.text.trim(), notifications: notificationsEnabled)), child: const Text('Guardar')),
+          ],
+        )),
+    );
+    controller.dispose();
+    if (!mounted || result == null || result.name.length < 2) return;
+    try {
+      await appState.updateProfile(result.name, preferences: {'notificationsEnabled': result.notifications});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Perfil actualizado.')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -387,6 +414,17 @@ class _AboutScreenState extends State<AboutScreen> {
       key: const ValueKey('mycinema-about'),
       padding: const EdgeInsets.fromLTRB(18, 22, 18, 36),
       children: [
+        if (appState.authUser != null) ...[
+          Card(
+            child: ListTile(
+              leading: CircleAvatar(child: Text(appState.authUser!.initial)),
+              title: Text(appState.authUser!.displayName),
+              subtitle: Text(appState.authUser!.email),
+              trailing: IconButton(tooltip: 'Editar perfil', icon: const Icon(Icons.edit_outlined), onPressed: () => _editDisplayName(appState)),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         CinemaReveal(
           child: Container(
             padding: const EdgeInsets.all(22),
@@ -551,13 +589,14 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push(
-            CinemaPageRoute(builder: (_) => const AdminPanelScreen()),
+        if (appState.authUser?.role == 'admin')
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              CinemaPageRoute(builder: (_) => const AdminPanelScreen()),
+            ),
+            icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+            label: const Text('Panel Administrativo'),
           ),
-          icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
-          label: const Text('Panel Administrativo'),
-        ),
         const SizedBox(height: 20),
         Row(
           children: [

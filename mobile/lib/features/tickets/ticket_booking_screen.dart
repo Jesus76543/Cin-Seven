@@ -20,6 +20,8 @@ class TicketBookingScreen extends StatefulWidget {
   final String? initialRoomId;
   final String? initialTime;
   final String? initialDate;
+  final CinemaVenue? initialVenue;
+  final CinemaRoom? initialRoom;
   final String customerEmail;
   final String customerName;
 
@@ -31,6 +33,8 @@ class TicketBookingScreen extends StatefulWidget {
     this.initialRoomId,
     this.initialTime,
     this.initialDate,
+    this.initialVenue,
+    this.initialRoom,
     required this.customerEmail,
     required this.customerName,
   });
@@ -51,12 +55,12 @@ class _TicketBookingScreenState extends State<TicketBookingScreen> {
   bool _loadingSeats = false;
   bool _purchasing = false;
 
-  CinemaVenue get _venue => cinemaVenues.firstWhere(
+  CinemaVenue get _venue => widget.initialVenue ?? cinemaVenues.firstWhere(
         (v) => v.id == _venueId,
         orElse: () => cinemaVenues.first,
       );
 
-  CinemaRoom get _room => _venue.rooms.firstWhere(
+  CinemaRoom get _room => widget.initialRoom ?? _venue.rooms.firstWhere(
         (r) => r.id == _roomId,
         orElse: () => _venue.rooms.first,
       );
@@ -111,9 +115,9 @@ class _TicketBookingScreenState extends State<TicketBookingScreen> {
     _date = (widget.initialDate != null && widget.initialDate!.isNotEmpty)
         ? widget.initialDate!
         : defaultDate;
-    _venueId = widget.initialVenueId ?? cinemaVenues.first.id;
-    _roomId = widget.initialRoomId ?? _venue.rooms.first.id;
-    _time = widget.initialTime ?? _room.times[1];
+    _venueId = widget.initialVenueId ?? widget.initialVenue?.id ?? cinemaVenues.first.id;
+    _roomId = widget.initialRoomId ?? widget.initialRoom?.id ?? _venue.rooms.first.id;
+    _time = widget.initialTime ?? (_room.times.length > 1 ? _room.times[1] : _room.times.first);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refreshOccupiedSeats();
     });

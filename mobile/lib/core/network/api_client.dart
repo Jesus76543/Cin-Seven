@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import '../storage/local_storage.dart';
@@ -17,7 +16,7 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Cliente HTTP para la API de CIN SEVEN con firma HMAC-SHA256, Bearer JWT
+/// Cliente HTTP para la API de CIN SEVEN con tokens Bearer
 /// y reconexión automática entre emulador y dispositivos físicos en red local.
 class ApiClient {
   final http.Client _client;
@@ -50,18 +49,6 @@ class ApiClient {
     return uri.replace(queryParameters: filtered);
   }
 
-  Map<String, String> _signatureHeaders(String method, Uri uri) {
-    final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-    final payload = 'mobile:$timestamp:${method.toUpperCase()}:${uri.path}';
-    final hmac = Hmac(sha256, utf8.encode(AppConfig.apiClientKey));
-    final signature = hmac.convert(utf8.encode(payload)).toString();
-    return {
-      'X-CinSeven-Client': 'mobile',
-      'X-CinSeven-Timestamp': timestamp,
-      'X-CinSeven-Signature': signature,
-    };
-  }
-
   Future<Map<String, String>> _headers({
     required String method,
     required Uri uri,
@@ -69,7 +56,8 @@ class ApiClient {
   }) async {
     final token = await storage.getSessionToken();
     return {
-      ..._signatureHeaders(method, uri),
+      'Accept': 'application/json',
+      'X-CinSeven-Client': 'mobile',
       if (hasBody) 'Content-Type': 'application/json',
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };

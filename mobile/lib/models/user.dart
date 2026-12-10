@@ -1,13 +1,15 @@
 class UserProfile {
   final String id;
   final String displayName;
+  final Map<String, dynamic>? preferences;
 
-  const UserProfile({required this.id, required this.displayName});
+  const UserProfile({required this.id, required this.displayName, this.preferences});
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: (json['id']?.toString()) ?? '',
       displayName: (json['displayName'] as String?) ?? 'Cineasta',
+      preferences: json['preferences'] is Map ? Map<String, dynamic>.from(json['preferences'] as Map) : null,
     );
   }
 }
@@ -15,12 +17,14 @@ class UserProfile {
 class AuthUser {
   final String id;
   final String email;
+  final String role;
   final UserProfile? profile;
   final List<UserProfile> profiles;
 
   const AuthUser({
     required this.id,
     required this.email,
+    this.role = 'user',
     this.profile,
     this.profiles = const [],
   });
@@ -40,11 +44,20 @@ class AuthUser {
     final directProfile = json['profile'] is Map
         ? UserProfile.fromJson(Map<String, dynamic>.from(json['profile'] as Map))
         : (profilesList.isNotEmpty ? profilesList.first : null);
+    final resolvedProfile = directProfile ??
+        ((json['displayName'] as String?)?.isNotEmpty == true
+            ? UserProfile(
+                id: (json['id']?.toString()) ?? '',
+                displayName: json['displayName'] as String,
+                preferences: json['preferences'] is Map ? Map<String, dynamic>.from(json['preferences'] as Map) : null,
+              )
+            : null);
 
     return AuthUser(
       id: (json['id']?.toString()) ?? '',
       email: (json['email'] as String?) ?? '',
-      profile: directProfile,
+      role: (json['role'] as String?) ?? 'user',
+      profile: resolvedProfile,
       profiles: profilesList,
     );
   }
