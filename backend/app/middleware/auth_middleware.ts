@@ -7,7 +7,7 @@ import User from '#models/user'
 export interface AuthPayload {
   id: number
   email: string
-  role: 'user' | 'admin'
+  role: 'user' | 'employee' | 'admin'
 }
 
 declare module '@adonisjs/core/http' {
@@ -25,7 +25,11 @@ export default class AuthMiddleware {
 
     const token = header.slice(7).trim()
     try {
-      const decoded = jwt.verify(token, env.get('JWT_SECRET')) as { sub?: number | string; email?: string; role?: 'user' | 'admin' }
+      const decoded = jwt.verify(token, env.get('JWT_SECRET')) as {
+        sub?: number | string
+        email?: string
+        role?: 'user' | 'employee' | 'admin'
+      }
       const userId = Number(decoded.sub)
       if (!Number.isFinite(userId)) {
         return ctx.response.unauthorized({ message: 'Sesión inválida.' })

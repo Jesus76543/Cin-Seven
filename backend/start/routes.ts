@@ -6,6 +6,7 @@ const AuthController = () => import('#controllers/auth_controller')
 const MoviesController = () => import('#controllers/movies_controller')
 const TicketsController = () => import('#controllers/tickets_controller')
 const CinemaFeaturesController = () => import('#controllers/cinema_features_controller')
+const AdminEmployeesController = () => import('#controllers/admin_employees_controller')
 
 router
   .group(() => {
@@ -23,6 +24,7 @@ router
     })
 
     // Auth & Favoritos
+    router.get('/auth/invitation-status', [AuthController, 'invitationStatus'])
     router.post('/auth/register', [AuthController, 'register'])
     router.post('/auth/login', [AuthController, 'login'])
     router.post('/auth/google', [AuthController, 'google'])
@@ -53,12 +55,23 @@ router
     router.get('/notifications', [CinemaFeaturesController, 'notifications'])
     router.post('/notifications/:id/read', [CinemaFeaturesController, 'markNotificationRead'])
 
-    // Panel Administrativo
+    // Escaneo y registro de boletos (Empleado + Admin)
+    router
+      .group(() => {
+        router.post('/staff/tickets/scan', [TicketsController, 'scan'])
+        router.get('/staff/tickets/scans', [TicketsController, 'recentScans'])
+      })
+      .use([middleware.auth(), middleware.staff()])
+
+    // Panel Administrativo (solo Admin)
     router
       .group(() => {
         router.get('/admin/summary', [CinemaFeaturesController, 'adminSummary'])
         router.post('/admin/events', [CinemaFeaturesController, 'adminCreateEvent'])
         router.delete('/admin/events/:id', [CinemaFeaturesController, 'adminDeleteEvent'])
+        router.get('/admin/employees', [AdminEmployeesController, 'index'])
+        router.post('/admin/employees', [AdminEmployeesController, 'store'])
+        router.delete('/admin/employees/:id', [AdminEmployeesController, 'destroy'])
       })
       .use([middleware.auth(), middleware.admin()])
 

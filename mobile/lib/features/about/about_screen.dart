@@ -13,7 +13,6 @@ import '../../state/ticket_office_state.dart';
 import '../../widgets/cin_seven_logo.dart';
 import '../../widgets/demo_qr_painter.dart';
 import '../../widgets/ticket_carousel.dart';
-import '../admin/admin_panel_screen.dart';
 import '../auth/auth_sheet.dart';
 import '../tickets/club_view.dart';
 
@@ -77,8 +76,14 @@ class _AboutScreenState extends State<AboutScreen> {
                       : 'Mis boletos',
                   icon: Icons.confirmation_number_outlined,
                   active: _activeTab == _MyCinemaTab.tickets,
-                  onTap: () =>
-                      setState(() => _activeTab = _MyCinemaTab.tickets),
+                  onTap: () {
+                    setState(() => _activeTab = _MyCinemaTab.tickets);
+                    if (user != null) {
+                      context
+                          .read<TicketOfficeState>()
+                          .syncMyTickets(silent: true);
+                    }
+                  },
                 ),
               ),
               Expanded(
@@ -549,14 +554,6 @@ class _AboutScreenState extends State<AboutScreen> {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push(
-            CinemaPageRoute(builder: (_) => const AdminPanelScreen()),
-          ),
-          icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
-          label: const Text('Panel Administrativo'),
         ),
         const SizedBox(height: 20),
         Row(

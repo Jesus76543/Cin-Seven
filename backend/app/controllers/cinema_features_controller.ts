@@ -1,11 +1,10 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import db from '@adonisjs/lucid/services/db'
 import Cinema from '#models/cinema'
 import CinematicEvent from '#models/cinematic_event'
 import Review from '#models/review'
 import Notification from '#models/notification'
 import Profile from '#models/profile'
-import User from '#models/user'
-import Ticket from '#models/ticket'
 import { createEventValidator, createReviewValidator } from '#validators/cinseven_validators'
 
 export default class CinemaFeaturesController {
@@ -65,20 +64,27 @@ export default class CinemaFeaturesController {
   }
 
   async adminSummary({ response }: HttpContext) {
-    const [users, tickets, events, cinemas, reviews] = await Promise.all([
-      User.query().count('* as total').first(),
-      Ticket.query().count('* as total').first(),
-      CinematicEvent.query().count('* as total').first(),
-      Cinema.query().count('* as total').first(),
-      Review.query().count('* as total').first(),
-    ])
+    const [users, employees, pendingEmployees, tickets, scannedTickets, events, cinemas, reviews] =
+      await Promise.all([
+        db.from('users').count('* as cnt').first(),
+        db.from('users').where('role', 'employee').count('* as cnt').first(),
+        db.from('employee_invitations').where('status', 'pending').count('* as cnt').first(),
+        db.from('tickets').count('* as cnt').first(),
+        db.from('tickets').where('status', 'used').count('* as cnt').first(),
+        db.from('cinematic_events').count('* as cnt').first(),
+        db.from('cinemas').count('* as cnt').first(),
+        db.from('reviews').count('* as cnt').first(),
+      ])
     return response.ok({
       stats: {
-        users: Number(users?.$extras.total ?? 0),
-        tickets: Number(tickets?.$extras.total ?? 0),
-        events: Number(events?.$extras.total ?? 0),
-        cinemas: Number(cinemas?.$extras.total ?? 0),
-        reviews: Number(reviews?.$extras.total ?? 0),
+        users: Number(users?.cnt ?? 0),
+        employees: Number(employees?.cnt ?? 0),
+        pendingEmployees: Number(pendingEmployees?.cnt ?? 0),
+        tickets: Number(tickets?.cnt ?? 0),
+        scannedTickets: Number(scannedTickets?.cnt ?? 0),
+        events: Number(events?.cnt ?? 0),
+        cinemas: Number(cinemas?.cnt ?? 0),
+        reviews: Number(reviews?.cnt ?? 0),
       },
     })
   }

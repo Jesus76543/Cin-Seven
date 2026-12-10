@@ -9,11 +9,14 @@ import '../../widgets/cin_seven_logo.dart';
 import '../../widgets/cinema_projector_navbar.dart';
 import '../../widgets/intro_splash_overlay.dart';
 import '../about/about_screen.dart';
+import '../admin/admin_employees_view.dart';
+import '../admin/admin_panel_screen.dart';
 import '../auth/auth_sheet.dart';
 import '../catalog/catalog_screen.dart';
 import '../favorites/my_list_screen.dart';
 import '../notifications/notifications_sheet.dart';
 import '../search/search_screen.dart';
+import '../staff/qr_scanner_screen.dart';
 import '../tickets/ticket_office_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -86,6 +89,20 @@ class _HomeShellState extends State<HomeShell>
     final ticketState = context.watch<TicketOfficeState>();
     final user = appState.authUser;
     final isDark = appState.isDark;
+    if (user != null && (user.isAdmin || user.isEmployee)) {
+      return Stack(
+        children: [
+          _StaffOrAdminShell(user: user, isAdmin: user.isAdmin),
+          if (appState.introVisible)
+            Positioned.fill(
+              child: IntroSplashOverlay(
+                onFinished: appState.dismissIntro,
+              ),
+            ),
+        ],
+      );
+    }
+
     final ticketBadgeCount = ticketState.concessionCount;
 
     return Stack(
@@ -243,6 +260,165 @@ class _HomeShellState extends State<HomeShell>
             ),
           ),
       ],
+    );
+  }
+}
+
+class _StaffOrAdminShell extends StatefulWidget {
+  final dynamic user;
+  final bool isAdmin;
+
+  const _StaffOrAdminShell({
+    required this.user,
+    required this.isAdmin,
+  });
+
+  @override
+  State<_StaffOrAdminShell> createState() => _StaffOrAdminShellState();
+}
+
+class _StaffOrAdminShellState extends State<_StaffOrAdminShell> {
+  int _tabIndex = 0;
+
+  @override
+  void didUpdateWidget(covariant _StaffOrAdminShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final maxTab = widget.isAdmin ? 2 : 1;
+    if (_tabIndex > maxTab) {
+      _tabIndex = 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final isDark = appState.isDark;
+    final pages = widget.isAdmin
+        ? const [
+            AdminPanelScreen(embedded: true),
+            AdminEmployeesView(),
+            QrScannerScreen(),
+          ]
+        : const [
+            QrScannerScreen(),
+            QrScannerScreen(showHistoryOnly: true),
+          ];
+
+    final navItems = widget.isAdmin
+        ? const [
+            ProjectorNavItem(
+              icon: Icons.dashboard_outlined,
+              selectedIcon: Icons.dashboard_rounded,
+              label: 'Panel',
+            ),
+            ProjectorNavItem(
+              icon: Icons.badge_outlined,
+              selectedIcon: Icons.badge_rounded,
+              label: 'Empleados',
+            ),
+            ProjectorNavItem(
+              icon: Icons.qr_code_scanner_outlined,
+              selectedIcon: Icons.qr_code_scanner_rounded,
+              label: 'Escáner QR',
+            ),
+          ]
+        : const [
+            ProjectorNavItem(
+              icon: Icons.qr_code_scanner_outlined,
+              selectedIcon: Icons.qr_code_scanner_rounded,
+              label: 'Escáner QR',
+            ),
+            ProjectorNavItem(
+              icon: Icons.fact_check_outlined,
+              selectedIcon: Icons.fact_check_rounded,
+              label: 'Registros',
+            ),
+          ];
+
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 14,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CinSevenLogo(width: 102, height: 28),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: AppColors.accent.withValues(alpha: 0.55),
+                ),
+              ),
+              child: Text(
+                widget.isAdmin ? 'ADMIN' : 'EMPLEADO',
+                style: const TextStyle(
+                  color: AppColors.accent,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
+              ),
+            ),
+          ],
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            height: 1,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : const Color(0x1A14141E),
+          ),
+        ),
+        actions: [
+          IconButton(
+            onPressed: appState.toggleTheme,
+            icon: Icon(
+              isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
+              size: 20,
+            ),
+            tooltip: isDark ? 'Modo claro' : 'Modo oscuro',
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 14),
+            child: CinemaPressable(
+              onTap: () => showAuthSheet(context),
+              child: Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppColors.accent.withValues(alpha: 0.14),
+                  border: Border.all(
+                    color: AppColors.accent.withValues(alpha: 0.65),
+                  ),
+                ),
+                child: Text(
+                  widget.user.initial,
+                  style: const TextStyle(
+                    color: AppColors.accent,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: IndexedStack(
+        index: _tabIndex.clamp(0, pages.length - 1),
+        children: pages,
+      ),
+      bottomNavigationBar: CinemaProjectorNavbar(
+        selectedIndex: _tabIndex.clamp(0, navItems.length - 1),
+        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+        items: navItems,
+      ),
     );
   }
 }

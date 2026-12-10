@@ -214,8 +214,13 @@ class DigitalTicket {
   final String customerEmail;
   final TicketPayment payment;
   final String createdAt;
+  final String status; // 'active' | 'used'
+  final String? checkedInAt;
+  final String? checkedInByName;
   final String emailStatus; // 'idle' | 'sending' | 'sent' | 'failed'
   final String? emailError;
+
+  bool get isUsed => status == 'used';
 
   const DigitalTicket({
     required this.code,
@@ -237,11 +242,20 @@ class DigitalTicket {
     required this.customerEmail,
     required this.payment,
     required this.createdAt,
+    this.status = 'active',
+    this.checkedInAt,
+    this.checkedInByName,
     this.emailStatus = 'idle',
     this.emailError,
   });
 
-  DigitalTicket copyWith({String? emailStatus, String? emailError}) {
+  DigitalTicket copyWith({
+    String? status,
+    String? checkedInAt,
+    String? checkedInByName,
+    String? emailStatus,
+    String? emailError,
+  }) {
     return DigitalTicket(
       code: code,
       eventKey: eventKey,
@@ -262,6 +276,9 @@ class DigitalTicket {
       customerEmail: customerEmail,
       payment: payment,
       createdAt: createdAt,
+      status: status ?? this.status,
+      checkedInAt: checkedInAt ?? this.checkedInAt,
+      checkedInByName: checkedInByName ?? this.checkedInByName,
       emailStatus: emailStatus ?? this.emailStatus,
       emailError: emailError,
     );
@@ -292,6 +309,9 @@ class DigitalTicket {
         Map<String, dynamic>.from(json['payment'] as Map? ?? const {}),
       ),
       createdAt: (json['createdAt'] as String?) ?? '',
+      status: (json['status'] as String?) ?? 'active',
+      checkedInAt: json['checkedInAt'] as String?,
+      checkedInByName: json['checkedInByName'] as String?,
       emailStatus: (json['emailStatus'] as String?) ?? 'idle',
       emailError: json['emailError'] as String?,
     );
@@ -317,6 +337,9 @@ class DigitalTicket {
         'customerEmail': customerEmail,
         'payment': payment.toJson(),
         'createdAt': createdAt,
+        'status': status,
+        if (checkedInAt != null) 'checkedInAt': checkedInAt,
+        if (checkedInByName != null) 'checkedInByName': checkedInByName,
         'emailStatus': emailStatus,
         if (emailError != null) 'emailError': emailError,
       };

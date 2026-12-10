@@ -63,8 +63,18 @@ class _DigitalTicketCardState extends State<DigitalTicketCard>
     super.dispose();
   }
 
+  String _formatCheckedInTime(String? iso) {
+    if (iso == null || iso.isEmpty) return '';
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return '';
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
   void _openTicketDetailsSheet() {
     final ticket = widget.ticket;
+    final usedTime = _formatCheckedInTime(ticket.checkedInAt);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -103,6 +113,44 @@ class _DigitalTicketCardState extends State<DigitalTicketCard>
                 ),
               ),
               const SizedBox(height: 16),
+              if (ticket.isUsed) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.20),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                      color: const Color(0xFF34D399).withValues(alpha: 0.7),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.verified_rounded,
+                        color: Color(0xFF34D399),
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        usedTime.isNotEmpty
+                            ? 'BOLETO REGISTRADO · CADUCADO ($usedTime)'
+                            : 'BOLETO REGISTRADO · QR CADUCADO',
+                        style: const TextStyle(
+                          color: Color(0xFF6EE7B7),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               Text(
                 ticket.title,
                 textAlign: TextAlign.center,
@@ -123,23 +171,56 @@ class _DigitalTicketCardState extends State<DigitalTicketCard>
                 ),
               ),
               const SizedBox(height: 18),
-              Container(
-                width: 176,
-                height: 176,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF9C4DF4).withValues(alpha: 0.35),
-                      blurRadius: 24,
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Opacity(
+                    opacity: ticket.isUsed ? 0.24 : 1.0,
+                    child: Container(
+                      width: 176,
+                      height: 176,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF9C4DF4)
+                                .withValues(alpha: 0.35),
+                            blurRadius: 24,
+                          ),
+                        ],
+                      ),
+                      child: CustomPaint(
+                        painter: DemoQrPainter(value: ticket.code),
+                      ),
                     ),
-                  ],
-                ),
-                child: CustomPaint(
-                  painter: DemoQrPainter(value: ticket.code),
-                ),
+                  ),
+                  if (ticket.isUsed)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF065F46),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: const Color(0xFF34D399),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const Text(
+                        'REGISTRADO',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 14),
               Text(
@@ -286,6 +367,44 @@ class _DigitalTicketCardState extends State<DigitalTicketCard>
                               ),
                             ),
                           ),
+                          if (ticket.isUsed)
+                            Positioned(
+                              top: 12,
+                              right: 12,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xE6065F46),
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color: const Color(0xFF34D399),
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.verified_rounded,
+                                      size: 13,
+                                      color: Color(0xFF6EE7B7),
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'REGISTRADO',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.9,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           // Título discreto solo si no hay póster
                           if (posterUrl.isEmpty)
                             Positioned(
@@ -372,20 +491,52 @@ class _DigitalTicketCardState extends State<DigitalTicketCard>
                             ),
                             child: Row(
                               children: [
-                                Container(
-                                  width: 68,
-                                  height: 68,
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: const Color(0x1A2B2042),
+                                Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Opacity(
+                                      opacity: ticket.isUsed ? 0.28 : 1.0,
+                                      child: Container(
+                                        width: 68,
+                                        height: 68,
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: const Color(0x1A2B2042),
+                                          ),
+                                        ),
+                                        child: CustomPaint(
+                                          painter: DemoQrPainter(
+                                            value: ticket.code,
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                  child: CustomPaint(
-                                    painter: DemoQrPainter(value: ticket.code),
-                                  ),
+                                    if (ticket.isUsed)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF065F46),
+                                          borderRadius:
+                                              BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'USADO',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 8,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.6,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -427,12 +578,16 @@ class _DigitalTicketCardState extends State<DigitalTicketCard>
                                         ),
                                       ),
                                       const SizedBox(height: 2),
-                                      const Text(
-                                        'Toca para ampliar QR',
+                                      Text(
+                                        ticket.isUsed
+                                            ? 'Registrado · QR caducado'
+                                            : 'Toca para ampliar QR',
                                         style: TextStyle(
-                                          color: Color(0xFF7B6C99),
+                                          color: ticket.isUsed
+                                              ? const Color(0xFF059669)
+                                              : const Color(0xFF7B6C99),
                                           fontSize: 9.5,
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     ],

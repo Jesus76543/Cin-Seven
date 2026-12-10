@@ -9,6 +9,20 @@ class AuthService {
 
   AuthService(this._api, this._storage);
 
+  Future<bool> checkEmployeeInvitation(String email) async {
+    final normalized = email.trim().toLowerCase();
+    if (normalized.isEmpty || !normalized.contains('@')) return false;
+    try {
+      final data = await _api.get(
+        '/auth/invitation-status',
+        queryParams: {'email': normalized},
+      );
+      return data is Map && data['invitedAsEmployee'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<AuthUser> register({
     required String email,
     required String password,

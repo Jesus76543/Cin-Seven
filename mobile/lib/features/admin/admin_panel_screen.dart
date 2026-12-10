@@ -5,7 +5,9 @@ import '../../services/cinema_features_service.dart';
 import '../../state/app_state.dart';
 
 class AdminPanelScreen extends StatefulWidget {
-  const AdminPanelScreen({super.key});
+  final bool embedded;
+
+  const AdminPanelScreen({super.key, this.embedded = false});
 
   @override
   State<AdminPanelScreen> createState() => _AdminPanelScreenState();
@@ -95,21 +97,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final ink = isDark ? Colors.white : AppColors.lightText;
     final muted = isDark ? const Color(0xFFA79FAC) : AppColors.lightMuted;
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(
-        title: const Text('Panel Administrativo'),
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
-          : _error.isNotEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(_error, style: TextStyle(color: muted)),
-                  ),
-                )
-              : ListView(
+    final content = _loading
+        ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
+        : _error.isNotEmpty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(_error, style: TextStyle(color: muted)),
+                ),
+              )
+            : RefreshIndicator(
+                color: AppColors.accent,
+                onRefresh: _load,
+                child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
                     Wrap(
@@ -136,7 +136,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                   ),
                                 ),
                                 Text(
-                                  entry.key.toUpperCase(),
+                                  _statLabel(entry.key),
                                   style: TextStyle(
                                     color: muted,
                                     fontSize: 9.5,
@@ -241,6 +241,30 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       ),
                   ],
                 ),
+              );
+
+    if (widget.embedded) return content;
+
+    return Scaffold(
+      backgroundColor: bg,
+      appBar: AppBar(
+        title: const Text('Panel Administrativo'),
+      ),
+      body: content,
     );
+  }
+
+  String _statLabel(String key) {
+    return switch (key) {
+      'users' => 'USUARIOS',
+      'employees' => 'EMPLEADOS',
+      'pendingEmployees' => 'PENDIENTES',
+      'tickets' => 'BOLETOS',
+      'scannedTickets' => 'ESCANEADOS',
+      'events' => 'EVENTOS',
+      'cinemas' => 'COMPLEJOS',
+      'reviews' => 'RESEÑAS',
+      _ => key.toUpperCase(),
+    };
   }
 }

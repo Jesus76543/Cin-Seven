@@ -74,16 +74,16 @@ void main() {
       expect(c1, c2);
     });
 
-    test('generateDemoQrMatrix produces deterministic 25x25 matrix', () {
+    test('generateDemoQrMatrix produces deterministic valid ISO QR matrix', () {
       final m1 = generateDemoQrMatrix('CS999');
       final m2 = generateDemoQrMatrix('CS999');
-      expect(m1.length, 25);
-      expect(m1.first.length, 25);
-      for (var y = 0; y < 25; y++) {
+      expect(m1.length, greaterThanOrEqualTo(21));
+      expect(m1.first.length, m1.length);
+      for (var y = 0; y < m1.length; y++) {
         expect(m1[y], m2[y]);
       }
-      // Finder top-left corner at (1, 1) must be filled
-      expect(m1[1][1], isTrue);
+      // Finder top-left outer ring at (0, 0) must be dark in real ISO QR
+      expect(m1[0][0], isTrue);
     });
   });
 }

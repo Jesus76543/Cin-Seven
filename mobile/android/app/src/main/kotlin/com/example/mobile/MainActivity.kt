@@ -1,5 +1,6 @@
 package com.example.mobile
 
+import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -17,6 +18,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var widgetChannel: MethodChannel? = null
     private var pendingTab: String? = null
+    private var pendingQrResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -124,6 +126,51 @@ class MainActivity : FlutterActivity() {
                 sensorManager = null
             }
         })
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            QR_SCANNER_CHANNEL_NAME,
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "scanQr") {
+                if (pendingQrResult != null) {
+                    result.error("BUSY", "El escáner ya está abierto.", null)
+                    return@setMethodCallHandler
+                }
+                pendingQrResult = result
+                val intent = Intent(this, QrScannerActivity::class.java)
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQ_QR_SCAN)
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_QR_SCAN) {
+            val result = pendingQrResult
+            pendingQrResult = null
+            if (result != null) {
+                if (resultCode == Activity.RESULT_OK) {
+                    val code = data?.getStringExtra(QrScannerActivity.EXTRA_QR_CODE)
+                    result.success(code)
+                } else {
+                    val err = data?.getStringExtra(QrScannerActivity.EXTRA_ERROR)
+                    if (err == "permission_denied") {
+                        result.error(
+                            "PERMISSION_DENIED",
+                            "Se requiere permiso de cámara para escanear códigos QR.",
+                            null,
+                        )
+                    } else {
+                        result.success(null)
+                    }
+                }
+            }
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -139,6 +186,8 @@ class MainActivity : FlutterActivity() {
     companion object {
         const val CHANNEL_NAME = "com.cinseven/home_widget"
         const val GYRO_CHANNEL_NAME = "com.cinseven/gyroscope"
+        const val QR_SCANNER_CHANNEL_NAME = "com.cinseven/qr_scanner"
         const val EXTRA_OPEN_TAB = "open_tab"
+        private const val REQ_QR_SCAN = 7041
     }
 }

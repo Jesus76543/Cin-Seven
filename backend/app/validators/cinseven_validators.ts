@@ -72,3 +72,15 @@ export const createEventValidator = vine.compile(
     price: vine.number().min(0).max(10000),
   })
 )
+
+export const inviteEmployeeValidator = vine.compile(
+  vine.object({
+    email: vine.string().trim().email().maxLength(191),
+  })
+)
+
+export const scanTicketValidator = vine.compile(
+  vine.object({
+    code: vine.string().trim().minLength(3).maxLength(120),
+  })
+)

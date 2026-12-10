@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { OAuth2Client } from 'google-auth-library'
@@ -6,6 +7,7 @@ import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import User from '#models/user'
 import Profile from '#models/profile'
+import EmployeeInvitation from '#models/employee_invitation'
 import {
   favoriteValidator,
   googleAuthValidator,
@@ -22,6 +24,22 @@ function signUserToken(user: User) {
 }
 
 export default class AuthController {
+  async invitationStatus({ request, response }: HttpContext) {
+    const email = String(request.qs().email || '').trim().toLowerCase()
+    if (!email) {
+      return response.ok({ email: '', invitedAsEmployee: false })
+    }
+    const invitation = await EmployeeInvitation.query()
+      .where('email', email)
+      .where('status', 'pending')
+      .first()
+
+    return response.ok({
+      email,
+      invitedAsEmployee: Boolean(invitation),
+    })
+  }
+
   async register({ request, response }: HttpContext) {
     const payload = await request.validateUsing(registerValidator)
     const email = payload.email.toLowerCase()
@@ -31,9 +49,22 @@ export default class AuthController {
       return response.conflict({ message: 'Ese correo ya tiene una cuenta.' })
     }
 
+    const pendingInvitation = await EmployeeInvitation.query()
+      .where('email', email)
+      .where('status', 'pending')
+      .first()
+
+    const assignedRole: 'user' | 'employee' = pendingInvitation ? 'employee' : 'user'
     const passwordHash = await bcrypt.hash(payload.password, 10)
-    const user = await User.create({ email, passwordHash, role: 'user' })
+    const user = await User.create({ email, passwordHash, role: assignedRole })
     const profile = await Profile.create({ userId: user.id, displayName: payload.displayName })
+
+    if (pendingInvitation) {
+      pendingInvitation.status = 'accepted'
+      pendingInvitation.acceptedUserId = user.id
+      pendingInvitation.acceptedAt = DateTime.now()
+      await pendingInvitation.save()
+    }
 
     return response.created({
       token: signUserToken(user),

@@ -3,10 +3,23 @@ import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 import Ticket from '#models/ticket'
 import User from '#models/user'
+import Profile from '#models/profile'
 import Notification from '#models/notification'
-import { createTicketValidator } from '#validators/cinseven_validators'
+import { createTicketValidator, scanTicketValidator } from '#validators/cinseven_validators'
 
-function mapTicket(row: Ticket) {
+function normalizeScannedCode(raw: string): string {
+  let code = raw.trim().toUpperCase()
+  if (code.startsWith('CIN7:')) {
+    code = code.slice(5).trim()
+  }
+  const dashIdx = code.indexOf('-')
+  if (dashIdx > 0) {
+    code = code.slice(0, dashIdx).trim()
+  }
+  return code
+}
+
+function mapTicket(row: Ticket, checkedInByName?: string | null) {
   return {
     code: row.code,
     eventKey: row.eventKey,
@@ -25,6 +38,9 @@ function mapTicket(row: Ticket) {
     total: row.total,
     demo: true,
     customerEmail: row.customerEmail,
+    status: row.status || 'active',
+    checkedInAt: row.checkedInAt?.toISO() ?? null,
+    checkedInByName: checkedInByName ?? null,
     payment: {
       method: row.paymentMethod,
       status: row.paymentStatus,
@@ -33,6 +49,17 @@ function mapTicket(row: Ticket) {
     createdAt: row.createdAt?.toISO() ?? new Date().toISOString(),
     emailStatus: 'sent',
   }
+}
+
+async function resolveProfileNames(userIds: Array<number | null | undefined>) {
+  const uniqueIds = [...new Set(userIds.filter((id): id is number => typeof id === 'number' && id > 0))]
+  const nameMap = new Map<number, string>()
+  if (uniqueIds.length === 0) return nameMap
+  const profiles = await Profile.query().whereIn('user_id', uniqueIds)
+  for (const profile of profiles) {
+    nameMap.set(profile.userId, profile.displayName)
+  }
+  return nameMap
 }
 
 export default class TicketsController {
@@ -59,7 +86,12 @@ export default class TicketsController {
       .orderBy('created_at', 'desc')
       .limit(100)
 
-    return response.ok({ tickets: tickets.map(mapTicket) })
+    const staffNames = await resolveProfileNames(tickets.map((t) => t.checkedInBy))
+    return response.ok({
+      tickets: tickets.map((t) =>
+        mapTicket(t, t.checkedInBy ? staffNames.get(t.checkedInBy) ?? null : null)
+      ),
+    })
   }
 
   async store({ authUser, request, response }: HttpContext) {
@@ -115,6 +147,7 @@ export default class TicketsController {
           paymentMethod: payload.payment.method ?? 'Tarjeta de prueba',
           paymentStatus: payload.payment.status ?? 'APROBADO',
           paymentReference: payload.payment.reference,
+          status: 'active',
         })
         await ticket.save()
 
@@ -196,5 +229,134 @@ export default class TicketsController {
     })
 
     return response.ok({ sent: true, sentTo: account.email })
+  }
+
+  async scan({ authUser, request, response }: HttpContext) {
+    const payload = await request.validateUsing(scanTicketValidator)
+    const normalizedCode = normalizeScannedCode(payload.code)
+
+    if (!normalizedCode) {
+      return response.notFound({
+        valid: false,
+        status: 'not_found',
+        message: 'Código QR no válido.',
+      })
+    }
+
+    const staffProfile = await Profile.findBy('user_id', authUser!.id)
+    const currentStaffName = staffProfile?.displayName ?? authUser!.email.split('@')[0]
+
+    const result = await db.transaction(async (trx) => {
+      const locked = await trx
+        .from('tickets')
+        .where('code', normalizedCode)
+        .forUpdate()
+        .first()
+
+      if (!locked) {
+        return { outcome: 'not_found' as const }
+      }
+
+      if (locked.status === 'used') {
+        return {
+          outcome: 'already_used' as const,
+          ticketId: Number(locked.id),
+          checkedInBy: locked.checked_in_by ? Number(locked.checked_in_by) : null,
+        }
+      }
+
+      await trx
+        .from('tickets')
+        .where('id', locked.id)
+        .update({
+          status: 'used',
+          checked_in_at: new Date(),
+          checked_in_by: authUser!.id,
+        })
+
+      return {
+        outcome: 'registered' as const,
+        ticketId: Number(locked.id),
+        userId: Number(locked.user_id),
+        title: String(locked.title),
+      }
+    })
+
+    if (result.outcome === 'not_found') {
+      return response.notFound({
+        valid: false,
+        status: 'not_found',
+        message: 'Código QR no encontrado en CIN SEVEN.',
+      })
+    }
+
+    const ticketModel = await Ticket.find(result.ticketId)
+    if (!ticketModel) {
+      return response.notFound({
+        valid: false,
+        status: 'not_found',
+        message: 'Código QR no encontrado en CIN SEVEN.',
+      })
+    }
+
+    if (result.outcome === 'already_used') {
+      const staffNames = await resolveProfileNames([result.checkedInBy])
+      const checkedInByName = result.checkedInBy
+        ? staffNames.get(result.checkedInBy) ?? null
+        : null
+      const mapped = mapTicket(ticketModel, checkedInByName)
+      return response.conflict({
+        valid: false,
+        status: 'already_used',
+        message: 'Este boleto ya fue registrado y caducó.',
+        checkedInAt: mapped.checkedInAt,
+        checkedInByName,
+        ticket: mapped,
+      })
+    }
+
+    await Notification.create({
+      userId: result.userId,
+      title: `Boleto registrado · ${result.title}`,
+      message: 'Tu acceso fue validado en puerta. ¡Disfruta la función!',
+      kind: 'ticket',
+      isRead: false,
+    })
+
+    const mapped = mapTicket(ticketModel, currentStaffName)
+    return response.ok({
+      valid: true,
+      status: 'registered',
+      message: 'Acceso autorizado. Boleto registrado y marcado como usado.',
+      checkedInAt: mapped.checkedInAt,
+      checkedInByName: currentStaffName,
+      ticket: mapped,
+    })
+  }
+
+  async recentScans({ response }: HttpContext) {
+    const startOfToday = new Date()
+    startOfToday.setHours(0, 0, 0, 0)
+
+    const [scans, todayRow] = await Promise.all([
+      Ticket.query()
+        .where('status', 'used')
+        .orderBy('checked_in_at', 'desc')
+        .limit(50),
+      db
+        .from('tickets')
+        .where('status', 'used')
+        .where('checked_in_at', '>=', startOfToday)
+        .count('* as cnt')
+        .first(),
+    ])
+
+    const staffNames = await resolveProfileNames(scans.map((t) => t.checkedInBy))
+    return response.ok({
+      todayCount: Number(todayRow?.cnt ?? 0),
+      scans: scans.map((t) =>
+        mapTicket(t, t.checkedInBy ? staffNames.get(t.checkedInBy) ?? null : null)
+      ),
+    })
   }
 }

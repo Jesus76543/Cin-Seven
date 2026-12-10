@@ -22,6 +22,7 @@ class HomeWidgetService {
     if (!isSupported) return;
     try {
       final ticketList = tickets
+          .where((t) => !t.isUsed)
           .map(
             (t) => {
               'code': t.code,
@@ -31,7 +32,7 @@ class HomeWidgetService {
               'venueShort': t.venueShort,
               'hall': t.hall,
               'seats': t.seats.join(', '),
-              'qrValue': '${t.code}-${t.seats.join(",")}',
+              'qrValue': t.code,
             },
           )
           .toList();

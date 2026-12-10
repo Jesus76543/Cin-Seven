@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -33,14 +34,38 @@ class _AuthSheetState extends State<AuthSheet> {
 
   bool _isRegister = false;
   bool _busy = false;
+  bool _invitedAsEmployee = false;
+  Timer? _inviteDebounce;
   String _error = '';
 
   @override
   void dispose() {
+    _inviteDebounce?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     _nameController.dispose();
     super.dispose();
+  }
+
+  void _onEmailChanged(String value) {
+    _inviteDebounce?.cancel();
+    if (!_isRegister) {
+      if (_invitedAsEmployee) setState(() => _invitedAsEmployee = false);
+      return;
+    }
+    final email = value.trim();
+    if (!email.contains('@') || !email.contains('.')) {
+      if (_invitedAsEmployee) setState(() => _invitedAsEmployee = false);
+      return;
+    }
+    _inviteDebounce = Timer(const Duration(milliseconds: 350), () async {
+      if (!mounted) return;
+      final invited =
+          await context.read<AppState>().authService.checkEmployeeInvitation(email);
+      if (mounted && _emailController.text.trim() == email) {
+        setState(() => _invitedAsEmployee = invited);
+      }
+    });
   }
 
   Future<void> _submit() async {
@@ -153,6 +178,32 @@ class _AuthSheetState extends State<AuthSheet> {
               ),
               const SizedBox(height: 8),
               if (user != null) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(
+                        color: AppColors.accent.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Text(
+                      user.roleLabel,
+                      style: const TextStyle(
+                        color: AppColors.accent,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.3,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Text(
                   'Hola, ${user.displayName}.',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -241,7 +292,10 @@ class _AuthSheetState extends State<AuthSheet> {
                       TextFormField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
+                        textInputAction: _isRegister
+                            ? TextInputAction.next
+                            : TextInputAction.next,
+                        onChanged: _onEmailChanged,
                         decoration: const InputDecoration(
                           labelText: 'Correo electrónico',
                           border: OutlineInputBorder(),
@@ -254,6 +308,42 @@ class _AuthSheetState extends State<AuthSheet> {
                           return null;
                         },
                       ),
+                      if (_isRegister && _invitedAsEmployee) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: const Color(0xFF10B981).withValues(alpha: 0.5),
+                            ),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.verified_user_rounded,
+                                color: Color(0xFF34D399),
+                                size: 18,
+                              ),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Invitación de Empleado detectada · Completa tu nombre y contraseña para activar tu cuenta.',
+                                  style: TextStyle(
+                                    color: Color(0xFF34D399),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _passwordController,
@@ -370,10 +460,13 @@ class _AuthSheetState extends State<AuthSheet> {
                   ),
                 const SizedBox(height: 10),
                 TextButton(
-                  onPressed: () => setState(() {
-                    _error = '';
-                    _isRegister = !_isRegister;
-                  }),
+                  onPressed: () {
+                    setState(() {
+                      _error = '';
+                      _isRegister = !_isRegister;
+                    });
+                    _onEmailChanged(_emailController.text);
+                  },
                   child: Text(
                     _isRegister
                         ? '¿Ya tienes cuenta? Inicia sesión'
@@ -382,6 +475,24 @@ class _AuthSheetState extends State<AuthSheet> {
                         const TextStyle(color: AppColors.accent, fontSize: 13),
                   ),
                 ),
+                if (!_isRegister)
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _error = '';
+                        _isRegister = true;
+                      });
+                      _onEmailChanged(_emailController.text);
+                    },
+                    child: Text(
+                      '¿Te dieron de alta como empleado? Completa tu registro',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontSize: 11.5,
+                            decoration: TextDecoration.underline,
+                          ),
+                    ),
+                  ),
               ],
             ],
           ),

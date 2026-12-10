@@ -68,6 +68,15 @@ export default class Ticket extends BaseModel {
   @column()
   declare paymentReference: string
 
+  @column()
+  declare status: 'active' | 'used'
+
+  @column.dateTime()
+  declare checkedInAt: DateTime | null
+
+  @column()
+  declare checkedInBy: number | null
+
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
 }

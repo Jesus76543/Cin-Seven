@@ -15,7 +15,7 @@ export default class User extends BaseModel {
   declare passwordHash: string
 
   @column()
-  declare role: 'user' | 'admin'
+  declare role: 'user' | 'employee' | 'admin'
 
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime

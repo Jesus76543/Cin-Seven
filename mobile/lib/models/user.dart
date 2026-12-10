@@ -15,15 +15,27 @@ class UserProfile {
 class AuthUser {
   final String id;
   final String email;
+  final String role;
   final UserProfile? profile;
   final List<UserProfile> profiles;
 
   const AuthUser({
     required this.id,
     required this.email,
+    this.role = 'user',
     this.profile,
     this.profiles = const [],
   });
+
+  bool get isAdmin => role == 'admin';
+  bool get isEmployee => role == 'employee';
+  bool get isStaff => isAdmin || isEmployee;
+
+  String get roleLabel => switch (role) {
+        'admin' => 'ADMINISTRADOR',
+        'employee' => 'EMPLEADO',
+        _ => 'CLIENTE',
+      };
 
   String get displayName =>
       profile?.displayName ??
@@ -37,13 +49,25 @@ class AuthUser {
         .whereType<Map>()
         .map((e) => UserProfile.fromJson(Map<String, dynamic>.from(e)))
         .toList();
-    final directProfile = json['profile'] is Map
-        ? UserProfile.fromJson(Map<String, dynamic>.from(json['profile'] as Map))
-        : (profilesList.isNotEmpty ? profilesList.first : null);
+    UserProfile? directProfile;
+    if (json['profile'] is Map) {
+      directProfile = UserProfile.fromJson(
+        Map<String, dynamic>.from(json['profile'] as Map),
+      );
+    } else if (json['displayName'] is String &&
+        (json['displayName'] as String).trim().isNotEmpty) {
+      directProfile = UserProfile(
+        id: (json['id']?.toString()) ?? '',
+        displayName: (json['displayName'] as String).trim(),
+      );
+    } else if (profilesList.isNotEmpty) {
+      directProfile = profilesList.first;
+    }
 
     return AuthUser(
       id: (json['id']?.toString()) ?? '',
       email: (json['email'] as String?) ?? '',
+      role: (json['role'] as String?) ?? 'user',
       profile: directProfile,
       profiles: profilesList,
     );

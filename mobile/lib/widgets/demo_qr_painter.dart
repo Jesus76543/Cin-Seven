@@ -1,59 +1,21 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:qr/qr.dart';
 
-/// Genera una matriz QR determinística 25x25 fiel a DemoQr del frontend web.
+/// Genera una matriz QR estándar ISO/IEC 18004 determinística y escaneable
+/// para el código del boleto usando nivel de corrección M.
 List<List<bool>> generateDemoQrMatrix(String value) {
-  const size = 25;
-  final source = value.isEmpty ? 'CINSEVEN' : value;
-  var seed = 17;
-  for (final unit in source.codeUnits) {
-    seed = ((seed * 31) + unit) & 0xFFFFFFFF;
-  }
+  final source = value.trim().isEmpty ? 'CINSEVEN' : value.trim();
+  final qrCode = QrCode.fromData(
+    data: source,
+    errorCorrectLevel: QrErrorCorrectLevel.M,
+  );
+  final qrImage = QrImage(qrCode);
+  final count = qrImage.moduleCount;
 
-  final matrix = List.generate(size, (_) => List.filled(size, false));
-  final reserved = List.generate(size, (_) => List.filled(size, false));
-
-  void finder(int top, int left) {
-    for (var y = -1; y <= 7; y += 1) {
-      for (var x = -1; x <= 7; x += 1) {
-        final row = top + y;
-        final col = left + x;
-        if (row < 0 || col < 0 || row >= size || col >= size) continue;
-        reserved[row][col] = true;
-        matrix[row][col] = y >= 0 &&
-            y <= 6 &&
-            x >= 0 &&
-            x <= 6 &&
-            (y == 0 ||
-                y == 6 ||
-                x == 0 ||
-                x == 6 ||
-                (x >= 2 && x <= 4 && y >= 2 && y <= 4));
-      }
-    }
-  }
-
-  finder(1, 1);
-  finder(1, size - 8);
-  finder(size - 8, 1);
-
-  for (var index = 9; index < size - 9; index += 1) {
-    reserved[7][index] = true;
-    reserved[index][7] = true;
-    matrix[7][index] = index % 2 == 0;
-    matrix[index][7] = index % 2 == 0;
-  }
-
-  for (var col = size - 1; col >= 0; col -= 1) {
-    for (var row = size - 1; row >= 0; row -= 1) {
-      if (!reserved[row][col]) {
-        seed ^= (seed << 13) & 0xFFFFFFFF;
-        seed ^= (seed >> 17) & 0xFFFFFFFF;
-        seed ^= (seed << 5) & 0xFFFFFFFF;
-        matrix[row][col] = (seed & 1) == 1;
-      }
-    }
-  }
-  return matrix;
+  return List.generate(
+    count,
+    (y) => List.generate(count, (x) => qrImage.isDark(y, x)),
+  );
 }
 
 class DemoQrPainter extends CustomPainter {
@@ -67,13 +29,17 @@ class DemoQrPainter extends CustomPainter {
     final bgPaint = Paint()..color = Colors.white;
     canvas.drawRect(Offset.zero & size, bgPaint);
 
-    const gridSize = 27.0; // 25 módulos + 1 de margen por lado
+    final count = _matrix.length;
+    if (count == 0) return;
+
+    // 1 módulo de margen blanco alrededor para lectura confiable por cámara
+    final gridSize = (count + 2).toDouble();
     final moduleW = size.width / gridSize;
     final moduleH = size.height / gridSize;
     final fgPaint = Paint()..color = const Color(0xFF17121D);
 
-    for (var y = 0; y < _matrix.length; y += 1) {
-      for (var x = 0; x < _matrix[y].length; x += 1) {
+    for (var y = 0; y < count; y += 1) {
+      for (var x = 0; x < count; x += 1) {
         if (_matrix[y][x]) {
           canvas.drawRect(
             Rect.fromLTWH(
