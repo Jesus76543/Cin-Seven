@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/motion/cinema_motion.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/validation/form_validators.dart';
 import '../../models/cinema.dart';
 import '../../services/qr_scanner_service.dart';
 import '../../services/staff_service.dart';
@@ -22,6 +23,7 @@ class QrScannerScreen extends StatefulWidget {
 }
 
 class _QrScannerScreenState extends State<QrScannerScreen> {
+  final _manualFormKey = GlobalKey<FormState>();
   final _codeCtrl = TextEditingController();
   bool _scanning = false;
   bool _loadingHistory = true;
@@ -74,6 +76,9 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
   }
 
   Future<void> _submitCode([String? overrideCode]) async {
+    if (overrideCode == null && !_manualFormKey.currentState!.validate()) {
+      return;
+    }
     final code = (overrideCode ?? _codeCtrl.text).trim();
     if (code.isEmpty) return;
 
@@ -206,34 +211,40 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                       ),
                     ),
                   const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _codeCtrl,
-                          textCapitalization: TextCapitalization.characters,
-                          onSubmitted: (_) => _submitCode(),
-                          decoration: const InputDecoration(
-                            labelText: 'Código manual (ej. CS123ABC)',
-                            border: OutlineInputBorder(),
-                            isDense: true,
+                  Form(
+                    key: _manualFormKey,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _codeCtrl,
+                            textCapitalization: TextCapitalization.characters,
+                            onFieldSubmitted: (_) => _submitCode(),
+                            validator: FormValidators.ticketCode,
+                            decoration: const InputDecoration(
+                              labelText: 'Código manual (ej. CS123ABC)',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: _scanning ? null : () => _submitCode(),
-                        style: FilledButton.styleFrom(
-                          backgroundColor:
-                              isDark ? const Color(0xFF2B2738) : Colors.black87,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: _scanning ? null : () => _submitCode(),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: isDark
+                                ? const Color(0xFF2B2738)
+                                : Colors.black87,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
                           ),
+                          child: const Text('Validar'),
                         ),
-                        child: const Text('Validar'),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),

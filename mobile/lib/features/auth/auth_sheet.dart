@@ -5,8 +5,12 @@ import 'package:provider/provider.dart';
 import '../../core/config/app_config.dart';
 import '../../core/motion/cinema_motion.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/validation/form_validators.dart';
 import '../../state/app_state.dart';
 import '../../widgets/cinema_loader.dart';
+import '../../widgets/password_form_field.dart';
+import 'widgets/google_sign_in_button.dart';
+import 'widgets/signed_in_account_view.dart';
 
 Future<bool> showAuthSheet(BuildContext context) async {
   final result = await showModalBottomSheet<bool>(
@@ -30,19 +34,37 @@ class _AuthSheetState extends State<AuthSheet> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   final _nameController = TextEditingController();
 
   bool _isRegister = false;
   bool _busy = false;
   bool _invitedAsEmployee = false;
+  String _googleClientId = AppConfig.googleClientId;
   Timer? _inviteDebounce;
   String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (_googleClientId.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final id =
+            await context.read<AppState>().authService.fetchGoogleClientId();
+        if (mounted && id.isNotEmpty) {
+          setState(() => _googleClientId = id);
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
     _inviteDebounce?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _nameController.dispose();
     super.dispose();
   }
@@ -54,14 +76,16 @@ class _AuthSheetState extends State<AuthSheet> {
       return;
     }
     final email = value.trim();
-    if (!email.contains('@') || !email.contains('.')) {
+    if (FormValidators.email(email) != null) {
       if (_invitedAsEmployee) setState(() => _invitedAsEmployee = false);
       return;
     }
     _inviteDebounce = Timer(const Duration(milliseconds: 350), () async {
       if (!mounted) return;
-      final invited =
-          await context.read<AppState>().authService.checkEmployeeInvitation(email);
+      final invited = await context
+          .read<AppState>()
+          .authService
+          .checkEmployeeInvitation(email);
       if (mounted && _emailController.text.trim() == email) {
         setState(() => _invitedAsEmployee = invited);
       }
@@ -93,6 +117,17 @@ class _AuthSheetState extends State<AuthSheet> {
     }
   }
 
+  Future<void> _handleSignOut() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final appState = context.read<AppState>();
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop(false);
+    }
+    await appState.signOut();
+  }
+
   Future<void> _handleGoogleSignIn() async {
     setState(() {
       _busy = true;
@@ -100,8 +135,7 @@ class _AuthSheetState extends State<AuthSheet> {
     });
     try {
       final googleSignIn = GoogleSignIn(
-        serverClientId:
-            AppConfig.googleClientId.isNotEmpty ? AppConfig.googleClientId : null,
+        serverClientId: _googleClientId.isNotEmpty ? _googleClientId : null,
         scopes: const ['email', 'profile'],
       );
       final account = await googleSignIn.signIn();
@@ -177,70 +211,14 @@ class _AuthSheetState extends State<AuthSheet> {
                 ],
               ),
               const SizedBox(height: 8),
-              if (user != null) ...[
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(
-                        color: AppColors.accent.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Text(
-                      user.roleLabel,
-                      style: const TextStyle(
-                        color: AppColors.accent,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.3,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Hola, ${user.displayName}.',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontSize: 28,
-                      ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Sesión iniciada como ${user.email}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 13,
-                      ),
-                ),
-                const SizedBox(height: 20),
-                CinemaPressable(
-                  onTap: () async {
-                    await appState.signOut();
-                    if (context.mounted) Navigator.of(context).pop(false);
-                  },
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      await appState.signOut();
-                      if (context.mounted) Navigator.of(context).pop(false);
-                    },
-                    icon: const Icon(Icons.logout, size: 18),
-                    label: const Text('Cerrar sesión'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor:
-                          isDark ? Colors.white : AppColors.lightAccent,
-                      side: BorderSide(
-                        color: AppColors.accent.withValues(alpha: 0.45),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                  ),
-                ),
-              ] else ...[
+              if (user != null)
+                SignedInAccountView(
+                  user: user,
+                  isDark: isDark,
+                  busy: _busy,
+                  onSignOut: _handleSignOut,
+                )
+              else ...[
                 AnimatedSwitcher(
                   duration: CinemaMotion.fast,
                   child: Align(
@@ -248,16 +226,18 @@ class _AuthSheetState extends State<AuthSheet> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       _isRegister ? 'Crea tu cuenta.' : 'Qué bueno verte.',
-                      style:
-                          Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                fontSize: 28,
-                              ),
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineMedium
+                          ?.copyWith(fontSize: 28),
                     ),
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Guarda tus películas favoritas y vuelve a encontrarlas.',
+                  _isRegister
+                      ? 'Usa mínimo 8 caracteres con mayúsculas, minúsculas y números.'
+                      : 'Guarda tus películas favoritas y vuelve a encontrarlas.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         fontSize: 13,
                         height: 1.5,
@@ -266,6 +246,7 @@ class _AuthSheetState extends State<AuthSheet> {
                 const SizedBox(height: 18),
                 Form(
                   key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: Column(
                     children: [
                       if (_isRegister) ...[
@@ -274,17 +255,12 @@ class _AuthSheetState extends State<AuthSheet> {
                           child: TextFormField(
                             controller: _nameController,
                             textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.name],
                             decoration: const InputDecoration(
                               labelText: 'Nombre del perfil',
                               border: OutlineInputBorder(),
                             ),
-                            validator: (val) {
-                              final v = val?.trim() ?? '';
-                              if (v.length < 2 || v.length > 40) {
-                                return 'Usa entre 2 y 40 caracteres.';
-                              }
-                              return null;
-                            },
+                            validator: FormValidators.displayName,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -292,21 +268,14 @@ class _AuthSheetState extends State<AuthSheet> {
                       TextFormField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
-                        textInputAction: _isRegister
-                            ? TextInputAction.next
-                            : TextInputAction.next,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.email],
                         onChanged: _onEmailChanged,
                         decoration: const InputDecoration(
                           labelText: 'Correo electrónico',
                           border: OutlineInputBorder(),
                         ),
-                        validator: (val) {
-                          final v = val?.trim() ?? '';
-                          if (v.isEmpty || !v.contains('@')) {
-                            return 'Ingresa un correo válido.';
-                          }
-                          return null;
-                        },
+                        validator: FormValidators.email,
                       ),
                       if (_isRegister && _invitedAsEmployee) ...[
                         const SizedBox(height: 10),
@@ -316,10 +285,12 @@ class _AuthSheetState extends State<AuthSheet> {
                             vertical: 10,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.14),
+                            color: const Color(0xFF10B981)
+                                .withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: const Color(0xFF10B981).withValues(alpha: 0.5),
+                              color: const Color(0xFF10B981)
+                                  .withValues(alpha: 0.5),
                             ),
                           ),
                           child: const Row(
@@ -345,24 +316,44 @@ class _AuthSheetState extends State<AuthSheet> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      TextFormField(
+                      PasswordFormField(
                         controller: _passwordController,
-                        obscureText: true,
-                        textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => _submit(),
-                        decoration: const InputDecoration(
-                          labelText: 'Contraseña',
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (val) {
-                          final v = val ?? '';
-                          if (_isRegister && v.length < 8) {
-                            return 'Mínimo 8 caracteres.';
+                        labelText: 'Contraseña',
+                        showStrengthMeter: _isRegister,
+                        textInputAction: _isRegister
+                            ? TextInputAction.next
+                            : TextInputAction.done,
+                        autofillHints: [
+                          _isRegister
+                              ? AutofillHints.newPassword
+                              : AutofillHints.password,
+                        ],
+                        onChanged: (_) {
+                          if (_isRegister &&
+                              _confirmPasswordController.text.isNotEmpty) {
+                            _formKey.currentState?.validate();
                           }
-                          if (v.isEmpty) return 'Ingresa tu contraseña.';
-                          return null;
                         },
+                        onFieldSubmitted:
+                            _isRegister ? null : (_) => _submit(),
+                        validator: _isRegister
+                            ? FormValidators.strongPassword
+                            : FormValidators.loginPassword,
                       ),
+                      if (_isRegister) ...[
+                        const SizedBox(height: 12),
+                        PasswordFormField(
+                          controller: _confirmPasswordController,
+                          labelText: 'Confirmar contraseña',
+                          textInputAction: TextInputAction.done,
+                          autofillHints: const [AutofillHints.newPassword],
+                          onFieldSubmitted: (_) => _submit(),
+                          validator: (val) => FormValidators.confirmPassword(
+                            val,
+                            _passwordController.text,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -430,17 +421,14 @@ class _AuthSheetState extends State<AuthSheet> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                if (AppConfig.googleClientId.isNotEmpty)
-                  CinemaPressable(
-                    onTap: _busy ? null : _handleGoogleSignIn,
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : _handleGoogleSignIn,
-                      icon: const Icon(Icons.g_mobiledata, size: 24),
-                      label: const Text('Continuar con Google'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
+                if (_googleClientId.isNotEmpty)
+                  GoogleSignInButton(
+                    isDark: isDark,
+                    busy: _busy,
+                    label: _isRegister
+                        ? 'Registrarse con Google'
+                        : 'Continuar con Google',
+                    onPressed: _handleGoogleSignIn,
                   )
                 else
                   Container(
@@ -464,6 +452,7 @@ class _AuthSheetState extends State<AuthSheet> {
                     setState(() {
                       _error = '';
                       _isRegister = !_isRegister;
+                      _confirmPasswordController.clear();
                     });
                     _onEmailChanged(_emailController.text);
                   },
@@ -481,6 +470,7 @@ class _AuthSheetState extends State<AuthSheet> {
                       setState(() {
                         _error = '';
                         _isRegister = true;
+                        _confirmPasswordController.clear();
                       });
                       _onEmailChanged(_emailController.text);
                     },

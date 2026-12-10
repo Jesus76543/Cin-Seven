@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../../core/motion/cinema_motion.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/validation/form_validators.dart';
 import '../../widgets/cinema_loader.dart';
+import '../../widgets/password_form_field.dart';
 
 class DemoPaymentDialog extends StatefulWidget {
   final String movieTitle;
@@ -88,6 +90,7 @@ class _DemoPaymentDialogState extends State<DemoPaymentDialog> {
         padding: const EdgeInsets.all(22),
         child: Form(
           key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -170,8 +173,7 @@ class _DemoPaymentDialogState extends State<DemoPaymentDialog> {
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Requerido' : null,
+                  validator: FormValidators.cardholderName,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -182,40 +184,33 @@ class _DemoPaymentDialogState extends State<DemoPaymentDialog> {
                     border: OutlineInputBorder(),
                     isDense: true,
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Requerido' : null,
+                  validator: FormValidators.cardNumber,
                 ),
                 const SizedBox(height: 12),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: TextFormField(
                         controller: _expiryController,
                         decoration: const InputDecoration(
                           labelText: 'Vencimiento',
+                          hintText: 'MM/AA',
                           border: OutlineInputBorder(),
                           isDense: true,
                         ),
-                        validator: (v) => RegExp(r'^(0[1-9]|1[0-2])/[0-9]{2}$')
-                                .hasMatch(v?.trim() ?? '')
-                            ? null
-                            : 'MM/AA',
+                        validator: FormValidators.cardExpiry,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: TextFormField(
+                      child: PasswordFormField(
                         controller: _cvvController,
+                        labelText: 'CVV',
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'CVV',
-                          border: OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        validator: (v) =>
-                            RegExp(r'^[0-9]{3,4}$').hasMatch(v?.trim() ?? '')
-                                ? null
-                                : '3–4 dígitos',
+                        maxLength: 4,
+                        isDense: true,
+                        validator: FormValidators.cardCvv,
                       ),
                     ),
                   ],

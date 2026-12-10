@@ -7,6 +7,8 @@ import db from '@adonisjs/lucid/services/db'
 import User from '#models/user'
 import Profile from '#models/profile'
 import EmployeeInvitation from '#models/employee_invitation'
+import { isMailerConfigured, sendCinSevenEmail } from '#services/mailer'
+import { welcomeUserEmail } from '#services/email_templates'
 import {
   favoriteValidator,
   googleAuthValidator,
@@ -21,6 +23,13 @@ async function createAuthToken(user: User) {
 }
 
 export default class AuthController {
+  async config({ response }: HttpContext) {
+    return response.ok({
+      googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || '',
+      googleMobileClientId: process.env.GOOGLE_MOBILE_CLIENT_ID?.trim() || '',
+    })
+  }
+
   async invitationStatus({ request, response }: HttpContext) {
     const email = String(request.qs().email || '').trim().toLowerCase()
     if (!email) {
@@ -63,6 +72,14 @@ export default class AuthController {
       await pendingInvitation.save()
     }
 
+    if (isMailerConfigured()) {
+      const rendered = welcomeUserEmail({
+        displayName: profile.displayName,
+        email: user.email,
+      })
+      sendCinSevenEmail({ to: user.email, ...rendered }).catch(() => {})
+    }
+
     return response.created({
       token: await createAuthToken(user),
       user: {
@@ -98,17 +115,19 @@ export default class AuthController {
   }
 
   async google({ request, response }: HttpContext) {
-    const clientId = process.env.GOOGLE_CLIENT_ID?.trim()
-    if (!clientId) {
+    const webClientId = process.env.GOOGLE_CLIENT_ID?.trim() || ''
+    const mobileClientId = process.env.GOOGLE_MOBILE_CLIENT_ID?.trim() || ''
+    const audiences = [webClientId, mobileClientId].filter(Boolean)
+    if (audiences.length === 0) {
       return response.serviceUnavailable({
         message: 'Acceso con Google disponible al completar su configuración (GOOGLE_CLIENT_ID).',
       })
     }
 
     const { idToken } = await request.validateUsing(googleAuthValidator)
-    const oauthClient = new OAuth2Client(clientId)
+    const oauthClient = new OAuth2Client(audiences[0])
     const info = await oauthClient
-      .verifyIdToken({ idToken, audience: clientId })
+      .verifyIdToken({ idToken, audience: audiences })
       .then((ticket) => ticket.getPayload())
       .catch(() => null)
     if (!info?.email || info.email_verified !== true) {
@@ -118,12 +137,30 @@ export default class AuthController {
     const email = info.email.toLowerCase()
     let user = await User.findBy('email', email)
     if (!user) {
+      const pendingInvitation = await EmployeeInvitation.query()
+        .where('email', email)
+        .where('status', 'pending')
+        .first()
+      const assignedRole: 'user' | 'employee' = pendingInvitation ? 'employee' : 'user'
       const randomHash = await bcrypt.hash(crypto.randomUUID(), 10)
-      user = await User.create({ email, passwordHash: randomHash, role: 'user' })
+      user = await User.create({ email, passwordHash: randomHash, role: assignedRole })
       await Profile.create({
         userId: user.id,
         displayName: (info.name || email.split('@')[0]).slice(0, 40),
       })
+      if (pendingInvitation) {
+        pendingInvitation.status = 'accepted'
+        pendingInvitation.acceptedUserId = user.id
+        pendingInvitation.acceptedAt = DateTime.now()
+        await pendingInvitation.save()
+      }
+      if (isMailerConfigured()) {
+        const rendered = welcomeUserEmail({
+          displayName: (info.name || email.split('@')[0]).slice(0, 40),
+          email: user.email,
+        })
+        sendCinSevenEmail({ to: user.email, ...rendered }).catch(() => {})
+      }
     }
 
     const profile = await Profile.findBy('user_id', user.id)

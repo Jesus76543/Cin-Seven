@@ -9,3 +9,20 @@
 .auth-submit:disabled{opacity:.65;cursor:wait}
 .auth-switch{margin-top:18px;padding:0;border:0;background:none;color:var(--accent);font-size:12px;cursor:pointer}
 .auth-modal>.button{margin-top:10px}
+.password-input-wrap{position:relative;display:flex;align-items:center}
+.password-input-wrap input{width:100%;padding-right:40px}
+.password-toggle-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:30px;height:30px;padding:0;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:#a09fa5;cursor:pointer;transition:color .2s,background .2s}
+.password-toggle-btn:hover{color:#fff;background:rgba(255,255,255,.08)}
+.password-toggle-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.auth-form input.has-error,.demo-payment-form input.has-error{border-color:#ff5b6e}
+.field-error{color:#ff7b8a;font-size:11px;font-weight:500;line-height:1.35;margin-top:2px}
+.password-strength{display:grid;gap:5px;margin-top:3px}
+.password-strength-track{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.password-strength-track span{height:4px;border-radius:99px;background:rgba(255,255,255,.12);transition:background .25s}
+.password-strength.weak .password-strength-track span.active{background:#f25563}
+.password-strength.medium .password-strength-track span.active{background:#f2a93b}
+.password-strength.strong .password-strength-track span.active{background:#34c77b}
+.password-strength small{font-size:10.5px;color:#b8b6be}
+.password-strength.weak small{color:#ff8691}
+.password-strength.medium small{color:#f5bf66}
+.password-strength.strong small{color:#5ad995}

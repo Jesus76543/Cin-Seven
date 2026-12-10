@@ -3,6 +3,8 @@ import type { HttpContext } from '@adonisjs/core/http'
 import User from '#models/user'
 import EmployeeInvitation from '#models/employee_invitation'
 import { inviteEmployeeValidator } from '#validators/cinseven_validators'
+import { isMailerConfigured, sendCinSevenEmail } from '#services/mailer'
+import { employeeInvitationEmail } from '#services/email_templates'
 
 export default class AdminEmployeesController {
   async index({ response }: HttpContext) {
@@ -55,6 +57,11 @@ export default class AdminEmployeesController {
       inv.acceptedAt = DateTime.now()
       await inv.save()
 
+      if (isMailerConfigured()) {
+        const rendered = employeeInvitationEmail({ email, promoted: true })
+        sendCinSevenEmail({ to: email, ...rendered }).catch(() => {})
+      }
+
       return response.ok({
         promoted: true,
         message: 'Usuario existente promovido a empleado.',
@@ -84,9 +91,23 @@ export default class AdminEmployeesController {
       })
     }
 
+    let emailSent = false
+    if (isMailerConfigured()) {
+      try {
+        const rendered = employeeInvitationEmail({ email, promoted: false })
+        await sendCinSevenEmail({ to: email, ...rendered })
+        emailSent = true
+      } catch {
+        emailSent = false
+      }
+    }
+
     return response.created({
       promoted: false,
-      message: 'Correo autorizado. El empleado ya puede completar su registro en la app.',
+      emailSent,
+      message: emailSent
+        ? 'Correo autorizado y notificación enviada por email. El empleado ya puede completar su registro.'
+        : 'Correo autorizado. El empleado ya puede completar su registro en la app.',
       invitation: {
         id: invitation.id,
         email: invitation.email,

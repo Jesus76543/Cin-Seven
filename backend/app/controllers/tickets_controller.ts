@@ -1,10 +1,14 @@
-import nodemailer from 'nodemailer'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
 import Ticket from '#models/ticket'
 import User from '#models/user'
 import Profile from '#models/profile'
 import Notification from '#models/notification'
+import { isMailerConfigured, sendCinSevenEmail } from '#services/mailer'
+import {
+  ticketCheckedInEmail,
+  ticketConfirmationEmail,
+} from '#services/email_templates'
 import {
   createTicketValidator,
   scanTicketValidator,
@@ -87,14 +91,12 @@ export default class TicketsController {
   async mine({ authUser, response }: HttpContext) {
     const tickets = await Ticket.query()
       .where('user_id', authUser!.id)
+      .where('status', 'active')
       .orderBy('created_at', 'desc')
       .limit(100)
 
-    const staffNames = await resolveProfileNames(tickets.map((t) => t.checkedInBy))
     return response.ok({
-      tickets: tickets.map((t) =>
-        mapTicket(t, t.checkedInBy ? staffNames.get(t.checkedInBy) ?? null : null)
-      ),
+      tickets: tickets.map((t) => mapTicket(t, null)),
     })
   }
 
@@ -174,6 +176,24 @@ export default class TicketsController {
         isRead: false,
       })
 
+      if (isMailerConfigured()) {
+        const rendered = ticketConfirmationEmail({
+          title: created.title,
+          poster: created.poster,
+          date: created.screeningDate,
+          time: created.screeningTime,
+          venue: created.venue,
+          venueAddress: created.venueAddress,
+          hall: created.hall,
+          format: created.format,
+          seats: created.seats,
+          total: created.total,
+          code: created.code,
+          paymentReference: created.paymentReference,
+        })
+        sendCinSevenEmail({ to: account.email, ...rendered }).catch(() => {})
+      }
+
       return response.created({ ticket: mapTicket(created) })
     } catch (err: unknown) {
       const e = err as { isSeatConflict?: boolean; code?: string; message?: string }
@@ -196,8 +216,7 @@ export default class TicketsController {
 
   async email({ authUser, request, response }: HttpContext) {
     const { code } = await request.validateUsing(ticketEmailValidator)
-    const { MAIL_HOST, MAIL_PORT, MAIL_USER, MAIL_PASS } = process.env
-    if (!MAIL_HOST || !MAIL_PORT || !MAIL_USER || !MAIL_PASS || MAIL_PASS.includes('PEGA_AQUI')) {
+    if (!isMailerConfigured()) {
       return response.serviceUnavailable({
         message: 'El envío por correo necesita configuración SMTP en backend/.env.',
       })
@@ -214,19 +233,32 @@ export default class TicketsController {
       .first()
     if (!ticket) return response.notFound({ message: 'No se encontró el boleto de tu cuenta.' })
 
-    const transporter = nodemailer.createTransport({
-      host: MAIL_HOST,
-      port: Number(MAIL_PORT),
-      secure: String(process.env.MAIL_SECURE).toLowerCase() === 'true',
-      auth: { user: MAIL_USER, pass: MAIL_PASS },
-    })
-
-    await transporter.sendMail({
-      from: `CIN SEVEN <${MAIL_USER}>`,
-      to: account.email,
-      subject: `Tus boletos CIN SEVEN · ${ticket.title}`,
-      text: `¡Tu noche de cine está lista!\n\n${ticket.title}\n${ticket.screeningDate} · ${ticket.screeningTime}\n${ticket.venue} · ${ticket.hall}\nAsientos: ${ticket.seats.join(', ')}\nTotal de prueba: $${ticket.total} MXN\nBoleto: ${ticket.code}\nReferencia: ${ticket.paymentReference}`,
-    })
+    try {
+      const rendered = ticketConfirmationEmail({
+        title: ticket.title,
+        poster: ticket.poster,
+        date: ticket.screeningDate,
+        time: ticket.screeningTime,
+        venue: ticket.venue,
+        venueAddress: ticket.venueAddress,
+        hall: ticket.hall,
+        format: ticket.format,
+        seats: ticket.seats,
+        total: ticket.total,
+        code: ticket.code,
+        paymentReference: ticket.paymentReference,
+      })
+      await sendCinSevenEmail({
+        to: account.email,
+        ...rendered,
+      })
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error SMTP'
+      const hint = msg.includes('534') || msg.includes('535') || msg.includes('InvalidSecondFactor')
+        ? 'Gmail requiere una Contraseña de Aplicación de 16 caracteres en MAIL_PASS (backend/.env).'
+        : `No se pudo enviar el correo: ${msg}`
+      return response.serviceUnavailable({ message: hint })
+    }
 
     return response.ok({ sent: true, sentTo: account.email })
   }
@@ -322,6 +354,18 @@ export default class TicketsController {
       kind: 'ticket',
       isRead: false,
     })
+
+    if (isMailerConfigured() && ticketModel.customerEmail) {
+      const rendered = ticketCheckedInEmail({
+        title: ticketModel.title,
+        venue: ticketModel.venue,
+        hall: ticketModel.hall,
+        seats: ticketModel.seats || [],
+        code: ticketModel.code,
+        checkedInByName: currentStaffName,
+      })
+      sendCinSevenEmail({ to: ticketModel.customerEmail, ...rendered }).catch(() => {})
+    }
 
     const mapped = mapTicket(ticketModel, currentStaffName)
     return response.ok({

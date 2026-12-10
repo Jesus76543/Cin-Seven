@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/config/app_config.dart';
 import '../../core/motion/cinema_motion.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/validation/form_validators.dart';
 import '../../models/media_item.dart';
 import '../../services/cinema_features_service.dart';
 import '../../services/playback_service.dart';
@@ -868,6 +869,7 @@ class _MovieReviewsSection extends StatefulWidget {
 }
 
 class _MovieReviewsSectionState extends State<_MovieReviewsSection> {
+  final _formKey = GlobalKey<FormState>();
   final _commentCtrl = TextEditingController();
   int _rating = 5;
   List<MovieReviewItem> _reviews = [];
@@ -897,8 +899,8 @@ class _MovieReviewsSectionState extends State<_MovieReviewsSection> {
   }
 
   Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
     final text = _commentCtrl.text.trim();
-    if (text.length < 3) return;
     final service = CinemaFeaturesService(context.read<AppState>().apiClient);
     try {
       await service.createReview(
@@ -949,27 +951,33 @@ class _MovieReviewsSectionState extends State<_MovieReviewsSection> {
                 ),
             ],
           ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _commentCtrl,
-                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                  decoration: const InputDecoration(
-                    hintText: 'Escribe tu reseña…',
-                    hintStyle: TextStyle(color: Colors.white54),
-                    isDense: true,
-                    border: OutlineInputBorder(),
+          Form(
+            key: _formKey,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _commentCtrl,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    validator: FormValidators.reviewComment,
+                    onFieldSubmitted: (_) => _submit(),
+                    decoration: const InputDecoration(
+                      hintText: 'Escribe tu reseña (3–500 caracteres)…',
+                      hintStyle: TextStyle(color: Colors.white54),
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: _submit,
-                style: FilledButton.styleFrom(backgroundColor: widget.accent),
-                child: const Text('Enviar'),
-              ),
-            ],
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _submit,
+                  style: FilledButton.styleFrom(backgroundColor: widget.accent),
+                  child: const Text('Enviar'),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
         ],

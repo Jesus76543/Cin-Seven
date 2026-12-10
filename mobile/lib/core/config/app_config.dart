@@ -10,6 +10,8 @@ class AppConfig {
   );
   static const String googleClientId = String.fromEnvironment(
     'GOOGLE_CLIENT_ID',
+    defaultValue:
+        '768327613344-vcegbaeic304ijus1bpsl807ljs70aoi.apps.googleusercontent.com',
   );
 
   static String get defaultApiUrl {

@@ -131,3 +131,11 @@ html[data-theme="light"] .concession-success>div{border-color:rgba(35,30,43,.12)
 html[data-theme="light"] .series-episode-list>button{background:#fff;color:#292631;border-color:#211b2922}html[data-theme="light"] .series-episode-list>button:hover{background:#fff;border-color:var(--film-accent,var(--accent))}html[data-theme="light"] .series-episode-copy small,html[data-theme="light"] .series-episode-copy>span,html[data-theme="light"] .series-episodes label{color:#6d6974}html[data-theme="light"] .series-episodes select{background:#fff;color:#24212b;border-color:#211b2933}
 html[data-theme="light"] .viduki-sources button{border-color:#ffffff33;background:#ffffff18;color:#efedf1}html[data-theme="light"] .viduki-sources button.active{border-color:#ff5265;background:#bd263dcc;color:#fff}
 html[data-theme="light"] .about-section{background:radial-gradient(ellipse at 18% 40%,rgba(197,38,62,.08),transparent 46%),linear-gradient(140deg,#fff,#f4f2f6 72%)}html[data-theme="light"] .about-brand-panel h2,html[data-theme="light"] .about-values h3{color:#1b1a21}html[data-theme="light"] .about-brand-panel>p,html[data-theme="light"] .about-values p{color:#5e5b66}html[data-theme="light"] .about-values>small{color:#77737e}
+html[data-theme="light"] .password-toggle-btn{color:#6a6774}
+html[data-theme="light"] .password-toggle-btn:hover{color:#1b1a22;background:rgba(26,24,36,.07)}
+html[data-theme="light"] .password-strength-track span{background:rgba(26,24,36,.12)}
+html[data-theme="light"] .field-error{color:#c5263e}
+html[data-theme="light"] .auth-form input.has-error,html[data-theme="light"] .demo-payment-form input.has-error{border-color:#c5263e}
+html[data-theme="light"] .password-strength.weak small{color:#c5263e}
+html[data-theme="light"] .password-strength.medium small{color:#a86908}
+html[data-theme="light"] .password-strength.strong small{color:#16834b}

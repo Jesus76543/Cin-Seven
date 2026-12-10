@@ -9,6 +9,18 @@ class AuthService {
 
   AuthService(this._api, this._storage);
 
+  Future<String> fetchGoogleClientId() async {
+    try {
+      final data = await _api.get('/auth/config');
+      if (data is Map && data['googleClientId'] is String) {
+        return (data['googleClientId'] as String).trim();
+      }
+    } catch (_) {
+      // Fallback a la constante de compilación
+    }
+    return '';
+  }
+
   Future<bool> checkEmployeeInvitation(String email) async {
     final normalized = email.trim().toLowerCase();
     if (normalized.isEmpty || !normalized.contains('@')) return false;

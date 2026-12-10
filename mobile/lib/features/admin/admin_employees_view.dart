@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/validation/form_validators.dart';
 import '../../services/staff_service.dart';
 import '../../state/app_state.dart';
 
@@ -14,6 +15,7 @@ class AdminEmployeesView extends StatefulWidget {
 }
 
 class _AdminEmployeesViewState extends State<AdminEmployeesView> {
+  final _formKey = GlobalKey<FormState>();
   final _emailCtrl = TextEditingController();
   bool _loading = true;
   bool _submitting = false;
@@ -52,11 +54,8 @@ class _AdminEmployeesViewState extends State<AdminEmployeesView> {
   }
 
   Future<void> _invite() async {
+    if (!_formKey.currentState!.validate()) return;
     final email = _emailCtrl.text.trim().toLowerCase();
-    if (email.isEmpty || !email.contains('@')) {
-      setState(() => _error = 'Ingresa un correo electrónico válido.');
-      return;
-    }
 
     setState(() {
       _submitting = true;
@@ -162,15 +161,20 @@ class _AdminEmployeesViewState extends State<AdminEmployeesView> {
                   style: TextStyle(color: muted, fontSize: 12.5, height: 1.4),
                 ),
                 const SizedBox(height: 14),
-                TextField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  onSubmitted: (_) => _invite(),
-                  decoration: const InputDecoration(
-                    labelText: 'Correo del empleado',
-                    hintText: 'empleado@cinseven.app',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                Form(
+                  key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  child: TextFormField(
+                    controller: _emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    onFieldSubmitted: (_) => _invite(),
+                    validator: FormValidators.email,
+                    decoration: const InputDecoration(
+                      labelText: 'Correo del empleado',
+                      hintText: 'empleado@cinseven.app',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                   ),
                 ),
                 if (_error.isNotEmpty) ...[

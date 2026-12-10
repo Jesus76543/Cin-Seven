@@ -68,7 +68,11 @@ class TicketOfficeState extends ChangeNotifier {
     if (email == null || email.trim().isEmpty) return const [];
     final normalized = email.trim().toLowerCase();
     return _tickets
-        .where((t) => t.customerEmail.trim().toLowerCase() == normalized)
+        .where(
+          (t) =>
+              !t.isUsed &&
+              t.customerEmail.trim().toLowerCase() == normalized,
+        )
         .toList();
   }
 
