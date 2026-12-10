@@ -1,4 +1,5 @@
 import '../core/network/api_client.dart';
+import '../models/cinema.dart';
 
 class CinematicEventItem {
   final int id;
@@ -104,6 +105,12 @@ class CinemaFeaturesService {
 
   CinemaFeaturesService(this._api);
 
+  Future<List<Map<String, dynamic>>> fetchManagedMovies() async {
+    final data = await _api.get('/managed-movies');
+    final raw = (data is Map ? data['movies'] : null) as List? ?? const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
   Future<List<CinematicEventItem>> fetchEvents() async {
     final data = await _api.get('/events');
     if (data is Map && data['events'] is List) {
@@ -191,5 +198,91 @@ class CinemaFeaturesService {
 
   Future<void> deleteAdminEvent(int id) async {
     await _api.delete('/admin/events/$id');
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAdminMovies() async {
+    final data = await _api.get('/admin/movies');
+    final raw = (data is Map ? data['movies'] : null) as List? ?? const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<void> createManagedMovie({required int tmdbId, required String mediaType, required String title, String? posterPath, String? releaseDate}) async {
+    await _api.post('/admin/movies', body: {
+      'tmdbId': tmdbId,
+      'mediaType': mediaType,
+      'title': title,
+      'posterPath': posterPath?.trim().isNotEmpty == true ? posterPath!.trim() : null,
+      'releaseDate': releaseDate?.trim().isNotEmpty == true ? releaseDate!.trim() : null,
+    });
+  }
+
+  Future<void> updateManagedMovie(Map<String, dynamic> movie, {required bool active}) async {
+    await _api.put('/admin/movies/${movie['id']}', body: {
+      'title': movie['title'],
+      'posterPath': movie['posterPath'] ?? movie['poster_path'],
+      'releaseDate': movie['releaseDate'] ?? movie['release_date'],
+      'active': active,
+    });
+  }
+
+  Future<void> deleteManagedMovie(int id) async => _api.delete('/admin/movies/$id');
+
+  Future<List<Map<String, dynamic>>> fetchAdminCinemas() async {
+    final data = await _api.get('/cinemas');
+    final raw = (data is Map ? data['cinemas'] : null) as List? ?? const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<List<CinemaVenue>> fetchCinemas() async {
+    final data = await _api.get('/cinemas');
+    final raw = (data is Map ? data['cinemas'] : null) as List? ?? const [];
+    return raw.whereType<Map>().map((e) => CinemaVenue.fromJson(Map<String, dynamic>.from(e))).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAdminScreenings() async {
+    final data = await _api.get('/admin/screenings');
+    final raw = (data is Map ? data['screenings'] : null) as List? ?? const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<void> createScreening({required int cinemaId, required int hallId, required int movieId, required String movieTitle, required String screeningDate, required String screeningTime, required int price, String? posterPath}) async {
+    await _api.post('/admin/screenings', body: {
+      'cinemaId': cinemaId,
+      'hallId': hallId,
+      'movieId': movieId,
+      'movieTitle': movieTitle,
+      'screeningDate': screeningDate,
+      'screeningTime': screeningTime,
+      'price': price,
+      if (posterPath?.trim().isNotEmpty == true) 'posterPath': posterPath!.trim(),
+    });
+  }
+
+  Future<void> deleteScreening(int id) async => _api.delete('/admin/screenings/$id');
+
+  Future<void> updateHall({required int id, required String name, required String format, required int price, required int premiumSurcharge, required List<String> times}) async {
+    await _api.put('/admin/halls/$id', body: {
+      'name': name,
+      'format': format,
+      'price': price,
+      'premiumSurcharge': premiumSurcharge,
+      'times': times,
+    });
+  }
+
+  Future<void> createHall({required int cinemaId, required String slug, required String name, required String format, required int price, required int premiumSurcharge, required List<String> times}) async {
+    await _api.post('/admin/halls', body: {'cinemaId': cinemaId, 'slug': slug, 'name': name, 'format': format, 'price': price, 'premiumSurcharge': premiumSurcharge, 'times': times});
+  }
+
+  Future<void> deleteHall(int id) async => _api.delete('/admin/halls/$id');
+
+  Future<List<Map<String, dynamic>>> fetchScreenings({required int movieId, required String date, int? cinemaId}) async {
+    final data = await _api.get('/screenings', queryParams: {
+      'movieId': '$movieId',
+      'date': date,
+      if (cinemaId != null) 'cinemaId': '$cinemaId',
+    });
+    final raw = (data is Map ? data['screenings'] : null) as List? ?? const [];
+    return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 }

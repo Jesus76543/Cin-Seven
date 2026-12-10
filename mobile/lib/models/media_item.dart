@@ -188,6 +188,7 @@ class MediaItem {
   final int? numberOfSeasons;
   final String? tagline;
   final List<Genre> genres;
+  final List<int> genreIds;
   final List<CastMember> cast;
   final List<CrewMember> crew;
   final List<CrewMember> createdBy;
@@ -212,6 +213,7 @@ class MediaItem {
     this.numberOfSeasons,
     this.tagline,
     this.genres = const [],
+    this.genreIds = const [],
     this.cast = const [],
     this.crew = const [],
     this.createdBy = const [],
@@ -287,6 +289,10 @@ class MediaItem {
       genres: (json['genres'] as List? ?? const [])
           .whereType<Map>()
           .map((e) => Genre.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      genreIds: (json['genre_ids'] as List? ?? const [])
+          .whereType<num>()
+          .map((e) => e.toInt())
           .toList(),
       cast: (credits['cast'] as List? ?? const [])
           .whereType<Map>()

@@ -31,6 +31,8 @@ router
     router
       .group(() => {
         router.get('/auth/me', [AuthController, 'me'])
+        router.post('/auth/logout', [AuthController, 'logout'])
+        router.put('/auth/profile', [AuthController, 'updateProfile'])
         router.get('/auth/favorites', [AuthController, 'favorites'])
         router.post('/auth/favorites', [AuthController, 'addFavorite'])
         router.delete('/auth/favorites/:movieId', [AuthController, 'removeFavorite'])
@@ -50,10 +52,12 @@ router
     // Complejos, Eventos, Reseñas y Notificaciones
     router.get('/cinemas', [CinemaFeaturesController, 'cinemas'])
     router.get('/events', [CinemaFeaturesController, 'events'])
+    router.get('/managed-movies', [CinemaFeaturesController, 'managedMovies'])
     router.get('/reviews/:movieId', [CinemaFeaturesController, 'reviews'])
     router.post('/reviews', [CinemaFeaturesController, 'createReview']).use(middleware.auth())
-    router.get('/notifications', [CinemaFeaturesController, 'notifications'])
-    router.post('/notifications/:id/read', [CinemaFeaturesController, 'markNotificationRead'])
+    router.get('/screenings', [CinemaFeaturesController, 'screenings'])
+    router.get('/notifications', [CinemaFeaturesController, 'notifications']).use(middleware.auth())
+    router.post('/notifications/:id/read', [CinemaFeaturesController, 'markNotificationRead']).use(middleware.auth())
 
     // Escaneo y registro de boletos (Empleado + Admin)
     router
@@ -67,11 +71,21 @@ router
     router
       .group(() => {
         router.get('/admin/summary', [CinemaFeaturesController, 'adminSummary'])
+        router.get('/admin/movies', [CinemaFeaturesController, 'adminMovies'])
+        router.post('/admin/movies', [CinemaFeaturesController, 'adminCreateMovie'])
+        router.put('/admin/movies/:id', [CinemaFeaturesController, 'adminUpdateMovie'])
+        router.delete('/admin/movies/:id', [CinemaFeaturesController, 'adminDeleteMovie'])
         router.post('/admin/events', [CinemaFeaturesController, 'adminCreateEvent'])
         router.delete('/admin/events/:id', [CinemaFeaturesController, 'adminDeleteEvent'])
         router.get('/admin/employees', [AdminEmployeesController, 'index'])
         router.post('/admin/employees', [AdminEmployeesController, 'store'])
         router.delete('/admin/employees/:id', [AdminEmployeesController, 'destroy'])
+        router.get('/admin/screenings', [CinemaFeaturesController, 'adminScreenings'])
+        router.post('/admin/screenings', [CinemaFeaturesController, 'adminCreateScreening'])
+        router.delete('/admin/screenings/:id', [CinemaFeaturesController, 'adminDeleteScreening'])
+        router.put('/admin/halls/:id', [CinemaFeaturesController, 'adminUpdateHall'])
+        router.post('/admin/halls', [CinemaFeaturesController, 'adminCreateHall'])
+        router.delete('/admin/halls/:id', [CinemaFeaturesController, 'adminDeleteHall'])
       })
       .use([middleware.auth(), middleware.admin()])
 
@@ -88,6 +102,7 @@ router
     router.get('/discover/:mediaType', [MoviesController, 'discover'])
     router.get('/search/:mediaType', [MoviesController, 'search'])
     router.get('/:mediaType/:id/videos', [MoviesController, 'videos'])
+    router.get('/tv/:id/season/:seasonNumber', [MoviesController, 'season'])
     router.get('/:mediaType/:id', [MoviesController, 'details'])
   })
   .prefix('/api')

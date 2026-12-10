@@ -1,10 +1,9 @@
 import { DateTime } from 'luxon'
 import bcrypt from 'bcryptjs'
-import jwt from 'jsonwebtoken'
+import crypto from 'node:crypto'
 import { OAuth2Client } from 'google-auth-library'
 import type { HttpContext } from '@adonisjs/core/http'
 import db from '@adonisjs/lucid/services/db'
-import env from '#start/env'
 import User from '#models/user'
 import Profile from '#models/profile'
 import EmployeeInvitation from '#models/employee_invitation'
@@ -13,14 +12,12 @@ import {
   googleAuthValidator,
   loginValidator,
   registerValidator,
+  updateProfileValidator,
 } from '#validators/cinseven_validators'
 
-function signUserToken(user: User) {
-  return jwt.sign(
-    { sub: user.id, email: user.email, role: user.role },
-    env.get('JWT_SECRET'),
-    { expiresIn: '7d' }
-  )
+async function createAuthToken(user: User) {
+  const token = await User.accessTokens.create(user, ['*'])
+  return token.value!.release()
 }
 
 export default class AuthController {
@@ -67,11 +64,12 @@ export default class AuthController {
     }
 
     return response.created({
-      token: signUserToken(user),
+      token: await createAuthToken(user),
       user: {
         id: user.id,
         email: user.email,
         displayName: profile.displayName,
+        preferences: profile.preferences,
         role: user.role,
       },
     })
@@ -88,11 +86,12 @@ export default class AuthController {
 
     const profile = await Profile.findBy('user_id', user.id)
     return response.ok({
-      token: signUserToken(user),
+      token: await createAuthToken(user),
       user: {
         id: user.id,
         email: user.email,
         displayName: profile?.displayName ?? user.email.split('@')[0],
+        preferences: profile?.preferences ?? null,
         role: user.role,
       },
     })
@@ -108,9 +107,11 @@ export default class AuthController {
 
     const { idToken } = await request.validateUsing(googleAuthValidator)
     const oauthClient = new OAuth2Client(clientId)
-    const ticket = await oauthClient.verifyIdToken({ idToken, audience: clientId })
-    const info = ticket.getPayload()
-    if (!info?.email) {
+    const info = await oauthClient
+      .verifyIdToken({ idToken, audience: clientId })
+      .then((ticket) => ticket.getPayload())
+      .catch(() => null)
+    if (!info?.email || info.email_verified !== true) {
       return response.unauthorized({ message: 'Token de Google inválido.' })
     }
 
@@ -127,11 +128,12 @@ export default class AuthController {
 
     const profile = await Profile.findBy('user_id', user.id)
     return response.ok({
-      token: signUserToken(user),
+      token: await createAuthToken(user),
       user: {
         id: user.id,
         email: user.email,
         displayName: profile?.displayName ?? email.split('@')[0],
+        preferences: profile?.preferences ?? null,
         role: user.role,
       },
     })
@@ -146,9 +148,27 @@ export default class AuthController {
         id: user.id,
         email: user.email,
         displayName: profile?.displayName ?? user.email.split('@')[0],
+        preferences: profile?.preferences ?? null,
         role: user.role,
       },
     })
+  }
+
+  async updateProfile({ authUser, request, response }: HttpContext) {
+    const payload = await request.validateUsing(updateProfileValidator)
+    const profile = await Profile.findBy('user_id', authUser!.id)
+    if (!profile) return response.notFound({ message: 'No se encontró tu perfil.' })
+    profile.displayName = payload.displayName
+    if (payload.preferences) {
+      profile.preferences = { ...(profile.preferences ?? {}), ...payload.preferences }
+    }
+    await profile.save()
+    return response.ok({ profile: { displayName: profile.displayName, preferences: profile.preferences } })
+  }
+
+  async logout({ auth, response }: HttpContext) {
+    await auth.use('api').invalidateToken()
+    return response.noContent()
   }
 
   async favorites({ authUser, response }: HttpContext) {

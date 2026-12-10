@@ -5,6 +5,7 @@ import '../../core/config/app_config.dart';
 import '../../core/motion/cinema_motion.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/media_item.dart';
+import '../../services/cinema_features_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/cinema_skeletons.dart';
 import '../../widgets/hero_banner.dart';
@@ -24,11 +25,37 @@ class _CatalogScreenState extends State<CatalogScreen> {
   final _scrollController = ScrollController();
   final _scrollOffset = ValueNotifier<double>(0);
   final _catalogKey = GlobalKey();
+  List<MediaItem> _managedMovies = [];
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _loadManagedMovies();
+  }
+
+  Future<void> _loadManagedMovies() async {
+    try {
+      final rows = await CinemaFeaturesService(context.read<AppState>().apiClient).fetchManagedMovies();
+      if (!mounted) return;
+      setState(() {
+        _managedMovies = rows.map((row) => MediaItem.fromJson({
+          'id': row['tmdbId'] ?? row['tmdb_id'],
+          'media_type': row['mediaType'] ?? row['media_type'] ?? 'movie',
+          'title': row['title'],
+          'name': row['title'],
+          'poster_path': row['posterPath'] ?? row['poster_path'],
+          'release_date': row['releaseDate'] ?? row['release_date'],
+        }, mediaType: '${row['mediaType'] ?? row['media_type'] ?? 'movie'}')).toList();
+      });
+    } catch (_) {
+      // El catálogo principal continúa disponible aunque aún no haya selección local.
+    }
+  }
+
+  Future<void> _refreshCatalog() async {
+    final appState = context.read<AppState>();
+    await Future.wait<void>([appState.loadCatalog(), _loadManagedMovies()]);
   }
 
   void _onScroll() {
@@ -170,7 +197,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         Expanded(
           child: RefreshIndicator(
             color: AppColors.accent,
-            onRefresh: appState.loadCatalog,
+            onRefresh: _refreshCatalog,
             child: CustomScrollView(
               controller: _scrollController,
               slivers: [
@@ -261,6 +288,25 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                                         const Color(0xFF24242A),
                                                   ),
                                           ),
+                if (_managedMovies.any((item) => item.isTv == isTv))
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 22),
+                      child: MovieCarouselRow(
+                        title: isTv ? 'SERIES SELECCIONADAS POR CIN SEVEN' : 'SELECCIÓN CIN SEVEN',
+                        heroTagPrefix: 'managed-${appState.catalogMode}',
+                        movies: _managedMovies.where((item) => item.isTv == isTv).toList(),
+                        loading: false,
+                        error: '',
+                        favoriteIds: appState.favoriteIds,
+                        onSelect: (item, tag) => _openDetail(item, heroTag: tag),
+                        onToggleFavorite: (item) => appState.toggleFavorite(
+                          item,
+                          onRequireLogin: () => showAuthSheet(context),
+                        ),
+                      ),
+                    ),
+                  ),
                                           const SizedBox(width: 10),
                                           Expanded(
                                             child: Column(

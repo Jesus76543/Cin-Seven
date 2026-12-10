@@ -43,7 +43,7 @@ class TicketsService {
   Future<String?> emailTicket(DigitalTicket ticket) async {
     final data = await _api.post(
       '/tickets/email',
-      body: ticket.toEmailPayload(),
+      body: {'code': ticket.code},
     );
     if (data is Map) return data['sentTo'] as String?;
     return null;

@@ -1,13 +1,15 @@
 class UserProfile {
   final String id;
   final String displayName;
+  final Map<String, dynamic>? preferences;
 
-  const UserProfile({required this.id, required this.displayName});
+  const UserProfile({required this.id, required this.displayName, this.preferences});
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: (json['id']?.toString()) ?? '',
       displayName: (json['displayName'] as String?) ?? 'Cineasta',
+      preferences: json['preferences'] is Map ? Map<String, dynamic>.from(json['preferences'] as Map) : null,
     );
   }
 }
@@ -49,26 +51,25 @@ class AuthUser {
         .whereType<Map>()
         .map((e) => UserProfile.fromJson(Map<String, dynamic>.from(e)))
         .toList();
-    UserProfile? directProfile;
-    if (json['profile'] is Map) {
-      directProfile = UserProfile.fromJson(
-        Map<String, dynamic>.from(json['profile'] as Map),
-      );
-    } else if (json['displayName'] is String &&
-        (json['displayName'] as String).trim().isNotEmpty) {
-      directProfile = UserProfile(
-        id: (json['id']?.toString()) ?? '',
-        displayName: (json['displayName'] as String).trim(),
-      );
-    } else if (profilesList.isNotEmpty) {
-      directProfile = profilesList.first;
-    }
+    final directProfile = json['profile'] is Map
+        ? UserProfile.fromJson(Map<String, dynamic>.from(json['profile'] as Map))
+        : (profilesList.isNotEmpty ? profilesList.first : null);
+    final resolvedProfile = directProfile ??
+        ((json['displayName'] as String?)?.trim().isNotEmpty == true
+            ? UserProfile(
+                id: (json['id']?.toString()) ?? '',
+                displayName: (json['displayName'] as String).trim(),
+                preferences: json['preferences'] is Map
+                    ? Map<String, dynamic>.from(json['preferences'] as Map)
+                    : null,
+              )
+            : null);
 
     return AuthUser(
       id: (json['id']?.toString()) ?? '',
       email: (json['email'] as String?) ?? '',
       role: (json['role'] as String?) ?? 'user',
-      profile: directProfile,
+      profile: resolvedProfile,
       profiles: profilesList,
     );
   }

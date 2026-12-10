@@ -32,6 +32,11 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
   }
 
   Future<void> _load() async {
+    final user = context.read<AppState>().authUser;
+    if (user == null || user.profile?.preferences?['notificationsEnabled'] == false) {
+      if (mounted) setState(() { _items = []; _loading = false; });
+      return;
+    }
     final service = CinemaFeaturesService(context.read<AppState>().apiClient);
     try {
       final list = await service.fetchNotifications();
@@ -114,7 +119,15 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                             : AppColors.accent.withValues(alpha: 0.45),
                       ),
                     ),
-                    child: Column(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: n.isRead ? null : () async {
+                        try {
+                          await CinemaFeaturesService(context.read<AppState>().apiClient).markNotificationRead(n.id);
+                          if (mounted) setState(() { _items[i] = CinemaNotificationItem(id: n.id, title: n.title, message: n.message, kind: n.kind, isRead: true); });
+                        } catch (_) {}
+                      },
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -131,6 +144,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                           style: TextStyle(color: muted, fontSize: 11.5),
                         ),
                       ],
+                    ),
                     ),
                   );
                 },

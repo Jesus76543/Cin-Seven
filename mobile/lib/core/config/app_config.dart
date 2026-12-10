@@ -8,11 +8,6 @@ class AppConfig {
     'API_LAN_HOST',
     defaultValue: '192.168.100.65',
   );
-  static const String apiClientKey = String.fromEnvironment(
-    'API_CLIENT_KEY',
-    defaultValue:
-        '689bf1fd4a01b8c0264b91a8e25f25865bc6ea85ed080cc1da08843a3bf362ae',
-  );
   static const String googleClientId = String.fromEnvironment(
     'GOOGLE_CLIENT_ID',
   );

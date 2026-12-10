@@ -5,7 +5,11 @@ import Ticket from '#models/ticket'
 import User from '#models/user'
 import Profile from '#models/profile'
 import Notification from '#models/notification'
-import { createTicketValidator, scanTicketValidator } from '#validators/cinseven_validators'
+import {
+  createTicketValidator,
+  scanTicketValidator,
+  ticketEmailValidator,
+} from '#validators/cinseven_validators'
 
 function normalizeScannedCode(raw: string): string {
   let code = raw.trim().toUpperCase()
@@ -191,17 +195,7 @@ export default class TicketsController {
   }
 
   async email({ authUser, request, response }: HttpContext) {
-    const body = request.body() as {
-      title?: string
-      date?: string
-      time?: string
-      venue?: string
-      hall?: string
-      seats?: string[]
-      total?: number
-      code?: string
-      payment?: { reference?: string }
-    }
+    const { code } = await request.validateUsing(ticketEmailValidator)
     const { MAIL_HOST, MAIL_PORT, MAIL_USER, MAIL_PASS } = process.env
     if (!MAIL_HOST || !MAIL_PORT || !MAIL_USER || !MAIL_PASS || MAIL_PASS.includes('PEGA_AQUI')) {
       return response.serviceUnavailable({
@@ -214,6 +208,12 @@ export default class TicketsController {
       return response.notFound({ message: 'No se encontró el correo de tu cuenta.' })
     }
 
+    const ticket = await Ticket.query()
+      .where('code', code)
+      .where('user_id', account.id)
+      .first()
+    if (!ticket) return response.notFound({ message: 'No se encontró el boleto de tu cuenta.' })
+
     const transporter = nodemailer.createTransport({
       host: MAIL_HOST,
       port: Number(MAIL_PORT),
@@ -224,8 +224,8 @@ export default class TicketsController {
     await transporter.sendMail({
       from: `CIN SEVEN <${MAIL_USER}>`,
       to: account.email,
-      subject: `Tus boletos CIN SEVEN · ${body.title || 'Función'}`,
-      text: `¡Tu noche de cine está lista!\n\n${body.title}\n${body.date} · ${body.time}\n${body.venue} · ${body.hall}\nAsientos: ${(body.seats || []).join(', ')}\nTotal de prueba: $${body.total} MXN\nBoleto: ${body.code}\nReferencia: ${body.payment?.reference || ''}`,
+      subject: `Tus boletos CIN SEVEN · ${ticket.title}`,
+      text: `¡Tu noche de cine está lista!\n\n${ticket.title}\n${ticket.screeningDate} · ${ticket.screeningTime}\n${ticket.venue} · ${ticket.hall}\nAsientos: ${ticket.seats.join(', ')}\nTotal de prueba: $${ticket.total} MXN\nBoleto: ${ticket.code}\nReferencia: ${ticket.paymentReference}`,
     })
 
     return response.ok({ sent: true, sentTo: account.email })

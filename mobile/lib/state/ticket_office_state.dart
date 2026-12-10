@@ -26,6 +26,7 @@ class TicketOfficeState extends ChangeNotifier {
 
   List<DigitalTicket> _tickets = [];
   bool _syncingTickets = false;
+  String? _activeAccountEmail;
   final Map<String, List<String>> _occupiedByEvent = {};
 
   final Map<String, int> _concessionCart = {};
@@ -111,20 +112,34 @@ class TicketOfficeState extends ChangeNotifier {
     );
   }
 
-  Future<void> loadLocalTickets() async {
-    final rawList = await storage.getDemoTickets();
+  Future<void> setActiveAccount(String? email) async {
+    final normalized = email?.trim().toLowerCase();
+    final nextAccount = normalized == null || normalized.isEmpty ? null : normalized;
+    if (_activeAccountEmail == nextAccount) return;
+    _activeAccountEmail = nextAccount;
+    if (nextAccount == null) {
+      _tickets = [];
+      notifyListeners();
+      await _syncHomeWidget();
+      return;
+    }
+    final rawList = await storage.getDemoTickets(nextAccount);
+    if (_activeAccountEmail != nextAccount) return;
     _tickets = rawList.map(DigitalTicket.fromJson).toList();
     notifyListeners();
-    _syncHomeWidget();
+    await _syncHomeWidget();
+    await syncMyTickets(silent: true);
   }
 
   Future<void> syncMyTickets({bool silent = false}) async {
     final token = await storage.getSessionToken();
-    if (token == null || token.isEmpty) return;
+    final accountEmail = _activeAccountEmail;
+    if (token == null || token.isEmpty || accountEmail == null) return;
     _syncingTickets = true;
     if (!silent) notifyListeners();
     try {
       final serverTickets = await ticketsService.fetchMyTickets();
+      if (_activeAccountEmail != accountEmail) return;
       final localStatusByCode = {
         for (final t in _tickets) t.code: (t.emailStatus, t.emailError),
       };
@@ -135,7 +150,7 @@ class TicketOfficeState extends ChangeNotifier {
         }
         return t;
       }).toList();
-      await storage.saveDemoTickets(_tickets.map((t) => t.toJson()).toList());
+      await storage.saveDemoTickets(accountEmail, _tickets.map((t) => t.toJson()).toList());
       _syncHomeWidget();
     } catch (_) {
       // Mantiene los boletos cacheados localmente si no hay conexión.
@@ -208,12 +223,14 @@ class TicketOfficeState extends ChangeNotifier {
   }
 
   Future<void> saveTicket(DigitalTicket ticket) async {
+    final accountEmail = _activeAccountEmail;
+    if (accountEmail == null) return;
     _tickets = [
       ticket,
       ..._tickets.where((existing) => existing.code != ticket.code),
     ];
     notifyListeners();
-    await storage.saveDemoTickets(_tickets.map((t) => t.toJson()).toList());
+    await storage.saveDemoTickets(accountEmail, _tickets.map((t) => t.toJson()).toList());
     _syncHomeWidget();
   }
 

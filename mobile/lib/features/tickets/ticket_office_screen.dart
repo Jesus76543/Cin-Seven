@@ -6,6 +6,7 @@ import '../../core/motion/cinema_motion.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/cinema.dart';
 import '../../models/media_item.dart';
+import '../../services/cinema_features_service.dart';
 import '../../state/app_state.dart';
 import '../../state/ticket_office_state.dart';
 import '../../widgets/cinema_skeletons.dart';
@@ -13,6 +14,13 @@ import '../auth/auth_sheet.dart';
 import '../events/events_view.dart';
 import 'concessions_view.dart';
 import 'ticket_booking_screen.dart';
+
+extension _FirstOrNull<T> on Iterable<T> {
+  T? get firstOrNull {
+    final iterator = this.iterator;
+    return iterator.moveNext() ? iterator.current : null;
+  }
+}
 
 class TicketOfficeScreen extends StatefulWidget {
   final int concessionsJumpToken;
@@ -30,13 +38,14 @@ class TicketOfficeScreen extends StatefulWidget {
 
 class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
   bool _showConcessions = false;
+  List<CinemaVenue> _venues = cinemaVenues;
   late final List<String> _availableDates;
   late String _selectedDate;
   String _selectedVenueId = cinemaVenues.first.id;
 
-  CinemaVenue get _selectedVenue => cinemaVenues.firstWhere(
+  CinemaVenue get _selectedVenue => _venues.firstWhere(
         (v) => v.id == _selectedVenueId,
-        orElse: () => cinemaVenues.first,
+        orElse: () => _venues.first,
       );
 
   @override
@@ -46,6 +55,18 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
     _availableDates =
         [0, 1, 2, 3, 4].map((offset) => addCalendarDays(today, offset)).toList();
     _selectedDate = _availableDates.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadCinemas());
+  }
+
+  Future<void> _loadCinemas() async {
+    try {
+      final cinemas = await CinemaFeaturesService(context.read<AppState>().apiClient).fetchCinemas();
+      if (!mounted || cinemas.isEmpty) return;
+      setState(() {
+        _venues = cinemas;
+        if (!_venues.any((v) => v.id == _selectedVenueId)) _selectedVenueId = _venues.first.id;
+      });
+    } catch (_) { /* Conserva la taquilla local sin conexión. */ }
   }
 
   @override
@@ -78,8 +99,13 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
         ? release
         : _selectedDate;
 
-    // Menú inferior para elegir únicamente sala (acordeón) y horario
-    final selection = await showModalBottomSheet<({String roomId, String time})>(
+    List<Map<String, dynamic>> scheduled = [];
+    if (venue.databaseId != null) {
+      try {
+        scheduled = await CinemaFeaturesService(appState.apiClient).fetchScreenings(movieId: movie.id, date: effectiveDate, cinemaId: venue.databaseId);
+      } catch (_) {}
+    }
+    final selection = await showModalBottomSheet<({String roomId, String time, CinemaRoom? room})>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -89,6 +115,7 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
         presale: presale,
         venue: venue,
         date: effectiveDate,
+        scheduled: scheduled,
       ),
     );
     if (selection == null || !mounted) return;
@@ -102,6 +129,8 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
           initialRoomId: selection.roomId,
           initialTime: selection.time,
           initialDate: effectiveDate,
+          initialVenue: venue,
+          initialRoom: selection.room,
           customerEmail: user!.email,
           customerName: user.displayName,
         ),
@@ -262,11 +291,11 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (int i = 0; i < cinemaVenues.length; i++) ...[
+              for (int i = 0; i < _venues.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
                 CinemaPressable(
                   onTap: () =>
-                      setState(() => _selectedVenueId = cinemaVenues[i].id),
+                      setState(() => _selectedVenueId = _venues[i].id),
                   child: AnimatedContainer(
                     duration: CinemaMotion.fast,
                     padding: const EdgeInsets.symmetric(
@@ -275,13 +304,13 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
-                      color: _selectedVenueId == cinemaVenues[i].id
+                      color: _selectedVenueId == _venues[i].id
                           ? AppColors.accent.withValues(alpha: 0.2)
                           : (isDark
                               ? const Color(0xFF17161C)
                               : const Color(0xFFF3F0F6)),
                       border: Border.all(
-                        color: _selectedVenueId == cinemaVenues[i].id
+                        color: _selectedVenueId == _venues[i].id
                             ? AppColors.accent
                             : (isDark
                                 ? Colors.white.withValues(alpha: 0.12)
@@ -293,7 +322,7 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          cinemaVenues[i].shortName,
+                          _venues[i].shortName,
                           style: TextStyle(
                             color: isDark ? Colors.white : AppColors.lightText,
                             fontSize: 12,
@@ -302,9 +331,9 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
                         ),
                         const SizedBox(height: 1),
                         Text(
-                          cinemaVenues[i].district,
+                          _venues[i].district,
                           style: TextStyle(
-                            color: _selectedVenueId == cinemaVenues[i].id
+                            color: _selectedVenueId == _venues[i].id
                                 ? AppColors.accent
                                 : (isDark
                                     ? const Color(0xFFA098A6)
@@ -473,6 +502,10 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
           'Aparta tus asientos para próximos estrenos.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
+        if (presale.isNotEmpty && presale.first.releaseDate?.isNotEmpty == true) ...[
+          const SizedBox(height: 12),
+          _ReleaseCountdownCard(movie: presale.first),
+        ],
         const SizedBox(height: 16),
         if (presale.isNotEmpty)
           _OfficeMovieGrid(
@@ -490,6 +523,30 @@ class _TicketOfficeScreenState extends State<TicketOfficeScreen> {
         const SizedBox(height: 22),
         const EventsView(),
       ],
+    );
+  }
+}
+
+class _ReleaseCountdownCard extends StatelessWidget {
+  final MediaItem movie;
+  const _ReleaseCountdownCard({required this.movie});
+
+  @override
+  Widget build(BuildContext context) {
+    final release = DateTime.tryParse(movie.releaseDate ?? '');
+    if (release == null) return const SizedBox.shrink();
+    final now = DateTime.now();
+    final days = DateTime(release.year, release.month, release.day)
+        .difference(DateTime(now.year, now.month, now.day)).inDays;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(color: AppColors.accent.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.accent.withValues(alpha: 0.32))),
+      child: Row(children: [
+        const Icon(Icons.hourglass_bottom_rounded, color: AppColors.accent),
+        const SizedBox(width: 10),
+        Expanded(child: Text('Próximo estreno · ${movie.displayTitle}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+        Text(days <= 0 ? 'HOY' : '$days días', style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w900)),
+      ]),
     );
   }
 }
@@ -635,12 +692,14 @@ class _ShowtimePickerSheet extends StatefulWidget {
   final bool presale;
   final CinemaVenue venue;
   final String date;
+  final List<Map<String, dynamic>> scheduled;
 
   const _ShowtimePickerSheet({
     required this.movie,
     required this.presale,
     required this.venue,
     required this.date,
+    this.scheduled = const [],
   });
 
   @override
@@ -657,13 +716,41 @@ class _ShowtimePickerSheetState extends State<_ShowtimePickerSheet> {
         orElse: () => widget.venue.rooms.first,
       );
 
+  List<String> _timesFor(CinemaRoom room) {
+    final matching = widget.scheduled.where((item) {
+      final hall = item['hall'];
+      return hall is Map && '${hall['slug']}' == room.id;
+    }).map((item) => '${item['screeningTime']}').toList();
+    return widget.scheduled.isEmpty ? room.times : matching;
+  }
+
+  CinemaRoom? _databaseRoom(String roomId, String time) {
+    final item = widget.scheduled.where((entry) {
+      final hall = entry['hall'];
+      return hall is Map && '${hall['slug']}' == roomId && '${entry['screeningTime']}' == time;
+    }).firstOrNull;
+    if (item == null || item['hall'] is! Map) return null;
+    return CinemaRoom.fromJson({
+      ...Map<String, dynamic>.from(item['hall'] as Map),
+      'price': item['price'],
+    });
+  }
+
   @override
   void initState() {
     super.initState();
-    final first = widget.venue.rooms.first;
+    final first = widget.venue.rooms.firstWhere(
+      (room) => _timesFor(room).isNotEmpty,
+      orElse: () => widget.venue.rooms.first,
+    );
     _selectedRoomId = first.id;
     _expandedRoomId = first.id;
-    _selectedTime = first.times[1];
+    final firstTimes = _timesFor(first);
+    _selectedTime = firstTimes.isEmpty
+        ? (first.times.isEmpty ? '19:00' : first.times.first)
+        : firstTimes.length > 1
+            ? firstTimes[1]
+            : firstTimes.first;
   }
 
   @override
@@ -804,9 +891,10 @@ class _ShowtimePickerSheetState extends State<_ShowtimePickerSheet> {
                     children: [
                       InkWell(
                         borderRadius: BorderRadius.circular(12),
-                        onTap: () => setState(() {
-                          _expandedRoomId = isExpanded ? null : room.id;
-                        }),
+                        onTap: () {
+                          if (widget.scheduled.isNotEmpty && _timesFor(room).isEmpty) return;
+                          setState(() => _expandedRoomId = isExpanded ? null : room.id);
+                        },
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
                           child: Row(
@@ -917,7 +1005,7 @@ class _ShowtimePickerSheetState extends State<_ShowtimePickerSheet> {
                                     Wrap(
                                       spacing: 8,
                                       runSpacing: 8,
-                                      children: room.times.map((t) {
+                                      children: _timesFor(room).map((t) {
                                         final active = isSelectedRoom &&
                                             _selectedTime == t;
                                         return CinemaPressable(
@@ -981,7 +1069,7 @@ class _ShowtimePickerSheetState extends State<_ShowtimePickerSheet> {
             ),
             child: CinemaPressable(
               onTap: () => Navigator.of(context).pop(
-                (roomId: _selectedRoomId, time: _selectedTime),
+                (roomId: _selectedRoomId, time: _selectedTime, room: _databaseRoom(_selectedRoomId, _selectedTime)),
               ),
               child: Container(
                 width: double.infinity,

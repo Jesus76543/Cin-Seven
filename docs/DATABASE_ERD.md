@@ -9,7 +9,20 @@ erDiagram
     USERS ||--o{ REVIEWS : "escribe"
     USERS ||--o{ TICKETS : "compra"
     USERS ||--o{ NOTIFICATIONS : "recibe"
+    USERS ||--o{ NOTIFICATION_READS : "marca"
+    USERS ||--o{ AUTH_ACCESS_TOKENS : "autoriza"
     CINEMAS ||--o{ HALLS : "contiene"
+    CINEMAS ||--o{ SCREENINGS : "programa"
+    HALLS ||--o{ SCREENINGS : "proyecta"
+    MANAGED_MOVIES {
+        int id PK
+        int tmdb_id UK
+        string media_type UK "movie | tv"
+        string title
+        string poster_path
+        string release_date
+        boolean active
+    }
     TICKETS ||--o{ TICKET_SEATS : "bloquea"
 
     USERS {
@@ -23,6 +36,7 @@ erDiagram
         int id PK
         int user_id FK
         string display_name
+        json preferences
     }
     FAVORITES {
         int user_id PK,FK
@@ -73,6 +87,30 @@ erDiagram
         text message
         string kind
         boolean is_read
+    }
+    NOTIFICATION_READS {
+        int user_id PK,FK
+        int notification_id PK,FK
+        timestamp read_at
+    }
+    AUTH_ACCESS_TOKENS {
+        int id PK
+        int tokenable_id FK
+        string type
+        string hash
+        text abilities
+        timestamp expires_at
+    }
+    SCREENINGS {
+        int id PK
+        int cinema_id FK
+        int hall_id FK
+        int movie_id "TMDB ID"
+        string movie_title
+        string screening_date
+        string screening_time
+        int price
+        boolean active
     }
     TICKETS {
         int id PK
